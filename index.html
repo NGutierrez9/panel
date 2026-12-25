@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F4EDE0">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Panel">
+<title>Mi panel</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F1B16'/%3E%3Crect x='6' y='7' width='12' height='4' rx='2' fill='%23FF9468'/%3E%3Crect x='6' y='15' width='20' height='11' rx='4' fill='%234650DC'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<div class="pagina">
+
+<header class="cabecera">
+  <div class="cab-fecha">
+    <p class="antetitulo">Mi panel</p>
+    <h1 id="titulo-fecha">Mi panel</h1>
+  </div>
+  <ul class="indicadores" id="indicadores" hidden></ul>
+</header>
+
+<main class="panel cargando" id="panel" aria-busy="true">
+
+  <div class="aviso-carga" id="aviso-carga" role="status">Cargando el panel…</div>
+
+  <!-- Hoy: bloques fijos del día que desembocan en «Esta noche» -->
+  <section class="hoy" aria-labelledby="t-hoy">
+    <div class="cab">
+      <h2 id="t-hoy">Hoy</h2>
+      <span class="cab-nota" id="hoy-resumen"></span>
+    </div>
+    <div class="barra" id="hoy-barra"></div>
+    <ul class="bloques" id="hoy-bloques"></ul>
+    <div class="noche" id="esta-noche"></div>
+  </section>
+
+  <section class="tarjeta pendientes" aria-labelledby="t-pend">
+    <div class="cab">
+      <h2 id="t-pend">Pendiente de ti</h2>
+      <span class="contador" id="pend-n" hidden></span>
+    </div>
+    <ul class="pend-lista" id="pend-lista"></ul>
+  </section>
+
+  <!-- Mini-fichas (solo móvil): un número por frente; cada una salta a su tarjeta -->
+  <nav class="fichas-nav" aria-label="Resumen de los frentes">
+    <ul class="fichas">
+      <li><a class="ficha" href="#f-universidad" data-frente="universidad">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        <span class="vh">Universidad:</span>
+        <span class="ficha-num" id="ficha-universidad-num">—</span>
+        <span class="ficha-rot" id="ficha-universidad-rot"></span>
+      </a></li>
+      <li><a class="ficha" href="#f-deporte" data-frente="deporte">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span class="vh">Deporte:</span>
+        <span class="ficha-num" id="ficha-deporte-num">—</span>
+        <span class="ficha-rot" id="ficha-deporte-rot"></span>
+      </a></li>
+      <li><a class="ficha" href="#f-proyectos" data-frente="proyectos">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        <span class="vh">Proyectos:</span>
+        <span class="ficha-num" id="ficha-proyectos-num">—</span>
+        <span class="ficha-rot" id="ficha-proyectos-rot"></span>
+      </a></li>
+      <li><a class="ficha" href="#f-diaadia" data-frente="diaADia">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        <span class="vh">Día a día:</span>
+        <span class="ficha-num" id="ficha-diaadia-num">—</span>
+        <span class="ficha-rot" id="ficha-diaadia-rot"></span>
+      </a></li>
+    </ul>
+  </nav>
+
+  <section class="tarjeta semana" aria-labelledby="t-semana">
+    <div class="cab">
+      <h2 id="t-semana">Semana</h2>
+      <span class="cab-nota" id="sem-rango"></span>
+    </div>
+    <!-- Rejilla L–D por franjas (tableta y PC) -->
+    <div class="sem-rejilla" id="sem-rejilla"></div>
+    <!-- Lista compacta día a día (móvil) -->
+    <ul class="sem-lista" id="sem-lista"></ul>
+    <p class="sem-trabajo" id="sem-trabajo" hidden></p>
+    <ul class="leyenda" id="sem-leyenda"></ul>
+  </section>
+
+  <section class="tarjeta viene" aria-labelledby="t-viene">
+    <div class="cab">
+      <h2 id="t-viene">Lo que viene</h2>
+      <span class="cab-nota" id="viene-nota"></span>
+    </div>
+    <div class="cuerpo" id="viene-cuerpo"></div>
+  </section>
+
+  <section class="frentes" aria-labelledby="t-frentes">
+    <h2 class="frentes-tit" id="t-frentes">Frentes</h2>
+
+    <section class="tarjeta frente" id="f-universidad" data-frente="universidad" aria-labelledby="t-universidad">
+      <div class="frente-cab">
+        <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
+        <h3 id="t-universidad">Universidad</h3>
+        <span class="frente-nota" id="universidad-nota"></span>
+      </div>
+      <div class="cuerpo" id="universidad-cuerpo"></div>
+    </section>
+
+    <section class="tarjeta frente" id="f-deporte" data-frente="deporte" aria-labelledby="t-deporte">
+      <div class="frente-cab">
+        <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+        <h3 id="t-deporte">Deporte</h3>
+        <span class="frente-nota" id="deporte-nota"></span>
+      </div>
+      <div class="cuerpo" id="deporte-cuerpo"></div>
+    </section>
+
+    <section class="tarjeta frente" id="f-proyectos" data-frente="proyectos" aria-labelledby="t-proyectos">
+      <div class="frente-cab">
+        <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span>
+        <h3 id="t-proyectos">Proyectos</h3>
+        <span class="frente-nota" id="proyectos-nota"></span>
+      </div>
+      <div class="cuerpo" id="proyectos-cuerpo"></div>
+    </section>
+
+    <section class="tarjeta frente" id="f-diaadia" data-frente="diaADia" aria-labelledby="t-diaadia">
+      <div class="frente-cab">
+        <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>
+        <h3 id="t-diaadia">Día a día</h3>
+        <span class="frente-nota" id="diaadia-nota"></span>
+      </div>
+      <div class="cuerpo" id="diaadia-cuerpo"></div>
+    </section>
+  </section>
+
+</main>
+
+<footer class="pie">
+  <span id="pie-actualizado"></span>
+  <ul class="fuentes" id="pie-fuentes"></ul>
+</footer>
+
+</div>
+<!--DATOS-->
+<script src="panel.js" defer></script>
+</body>
+</html>

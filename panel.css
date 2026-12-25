@@ -683,3 +683,66 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
   .pie-acciones { width: auto; }
   .pie-acciones .enlace { min-height: 0; }
 }
+
+/* ───────── Compra en vivo (dentro de «Día a día») ───────── */
+
+.pend-enlace { min-width: 0; color: inherit; text-decoration: none; }
+
+.compra, .compra-listas { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.compra-lista { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.compra-lista > .dia-cab { padding-bottom: 4px; }
+.compra-items > li { display: flex; align-items: center; border-top: 1px solid var(--linea); }
+.compra-items > .vacio { min-height: 44px; }
+
+/* Una fila = un botón: tocarla marca o desmarca el producto */
+.compra-marca {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 4px 0; border: 0; background: none;
+  color: var(--tinta); font: 500 15px/19px var(--f-texto); text-align: left; cursor: pointer;
+}
+.compra-caja {
+  flex: none; display: flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border: 2px solid var(--borde-libre); border-radius: 7px; color: transparent;
+}
+.compra-caja .ico { stroke-width: 3.4; }
+.compra-nombre { min-width: 0; overflow-wrap: anywhere; }
+.compra-cant { color: var(--tinta-3); font-weight: 400; }
+.compra-marca[aria-pressed="true"] .compra-caja { border-color: var(--dia); background: var(--dia); color: var(--dia-oscuro); }
+.compra-marca[aria-pressed="true"] .compra-nombre { color: var(--tinta-3); text-decoration: line-through; }
+.compra-quitar {
+  flex: none; width: 44px; height: 44px; margin-right: -12px; border: 0; background: none;
+  color: var(--tinta-3); font: 400 22px/1 var(--f-texto); cursor: pointer;
+}
+.compra-marca:focus-visible, .compra-quitar:focus-visible, .compra-hechos summary:focus-visible { outline: 3px solid var(--uni); outline-offset: -2px; border-radius: 8px; }
+
+.compra-hechos summary {
+  display: flex; align-items: center; min-height: 40px; border-top: 1px solid var(--linea);
+  color: var(--tinta-3); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none;
+}
+.compra-hechos summary::-webkit-details-marker { display: none; }
+.compra-hechos summary::after { content: '+'; margin-left: 6px; font-size: 15px; }
+.compra-hechos[open] summary::after { content: '−'; }
+
+.compra-nuevo { display: flex; gap: 8px; min-width: 0; }
+.compra-nuevo input, .compra-nuevo select {
+  min-width: 0; height: 46px; padding: 0 12px;
+  border: 1.5px solid var(--borde-libre); border-radius: 12px;
+  background: #fff; color: var(--tinta);
+  font: 400 16px/20px var(--f-texto);   /* 16 px: con menos, iOS amplía la página al enfocar el campo */
+}
+.compra-nuevo input { flex: 1 1 8em; }
+.compra-nuevo select { flex: 0 1 9em; }
+.compra-nuevo input:focus, .compra-nuevo select:focus { outline: 3px solid var(--uni); outline-offset: 1px; }
+.compra-nuevo .boton { align-self: auto; flex: none; padding: 0 16px; }
+@media (max-width: 759px) {
+  /* En el móvil, con varias listas: el campo arriba a todo lo ancho; debajo, la lista y el botón */
+  .compra-nuevo:has(select:not([hidden])) { flex-wrap: wrap; }
+  .compra-nuevo:has(select:not([hidden])) input { flex-basis: 100%; }
+  .compra-nuevo:has(select:not([hidden])) select { flex: 1 1 0; }
+}
+
+.compra-estado { font-size: 12px; line-height: 16px; color: var(--tinta-3); }
+.compra-estado.mal { color: var(--dep); font-weight: 600; }
+
+.compra-conectar { margin-top: 0; }
+.compra-frase { font-size: 14px; line-height: 19px; color: var(--tinta-2); }

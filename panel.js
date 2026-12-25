@@ -6,6 +6,8 @@
  *     2. Página alojada en GitHub Pages: el JSON se lee de un repositorio privado con
  *        una clave de solo lectura que se pega una vez en cada dispositivo.
  *     3. En local: fetch de ../datos/panel.json; ?datos=nombre carga ../datos/nombre.json.
+ * - La compra (solo en la página alojada) va aparte y en vivo: se lee y se escribe
+ *   directamente en otro repositorio privado, con su propia clave (ver «Compra en vivo»).
  * - Todo lo que viene de los datos se escribe como nodo de texto o atributo
  *   (nunca innerHTML): los textos salen de notas personales.
  * - Cualquier campo puede faltar: se pinta «—» o el estado «sin conectar».
@@ -16,6 +18,16 @@
   /* De dónde lee los datos la página alojada: repositorio privado y fichero dentro de él. */
   var REPO_DATOS = 'NGutierrez9/panel-datos';
   var RUTA_DATOS = 'datos/panel.json';
+  /* Dónde vive la lista de la compra, que la app y esta página leen y escriben al momento. */
+  var REPO_VIVO = 'NGutierrez9/panel-vivo';
+  var RUTA_VIVO = 'compra.json';
+  /* GitHub. Solo para pruebas en este mismo ordenador, ?api=local manda las peticiones al
+     servidor que sirve la página; en la página alojada no se puede cambiar. */
+  var API = (function () {
+    var enCasa = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+    var pedido = new URLSearchParams(window.location.search).get('api') === 'local';
+    return enCasa && pedido ? window.location.origin : 'https://api.github.com';
+  })();
 
   var DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
   var DIAS_ABR = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
@@ -306,13 +318,22 @@
 
   function pintarPendientes(d) {
     var items = lista(d.pendientes).filter(esObj);
+    // Lo que falta por comprar entra como un pendiente más, detrás de los avisos del propio panel.
+    var falta = faltaCompra(), ir = null;
+    if (falta && falta.nombres.length) {
+      var corte = 0;
+      while (corte < items.length && items[corte].frente === 'sistema') corte++;
+      ir = { frente: 'diaADia', etiqueta: 'Compra', texto: textoCompra(falta) };
+      items = items.slice(0, corte).concat([ir], items.slice(corte));
+    }
     var n = poner('pend-n', String(items.length), oculto(plural(items.length, ' pendiente', ' pendientes')));
     if (n) n.hidden = !items.length;
     poner('pend-lista', items.length ? items.map(function (p) {
       var etq = txt(p.etiqueta) || (tiene(FRENTES, p.frente) ? FRENTES[p.frente] : '');
+      var texto = recorte(txt(p.texto) || '—', 'pend-texto');
       return h('li', { 'data-frente': frente(p.frente) },
         etq ? h('span', { class: 'etq', title: etq }, h('span', null, etq)) : null,
-        recorte(txt(p.texto) || '—', 'pend-texto'));
+        p === ir ? h('a', { class: 'pend-enlace', href: '#f-diaadia' }, texto) : texto);
     }) : h('li', { class: 'vacio' }, 'Nada pendiente'));
   }
 
@@ -340,8 +361,9 @@
     if (pro.conectado === true) ficha('proyectos', String(nPro), '', plural(nPro, 'proyecto', 'proyectos'));
     else ficha('proyectos', '—', '', 'sin conectar');
 
-    var dd = obj(fr.diaADia);
-    if (dd.conectado === true) ficha('diaadia', String(lista(dd.items).length), '', 'en listas');
+    var dd = obj(fr.diaADia), falta = faltaCompra();
+    if (falta) ficha('diaadia', String(falta.nombres.length), '', 'por comprar');
+    else if (dd.conectado === true) ficha('diaadia', String(lista(dd.items).length), '', 'en listas');
     else ficha('diaadia', '—', '', 'sin conectar');
   }
 
@@ -773,21 +795,27 @@
 
   function pintarDiaADia(d) {
     var dd = obj(obj(d.frentes).diaADia), conectado = dd.conectado === true;
-    tenue('diaadia-cuerpo', !conectado);
-    if (!conectado) {
-      poner('diaadia-nota');
-      poner('diaadia-cuerpo', sinConectar(dd.motivo, dd.error));
-      return;
-    }
-    var items = lista(dd.items).filter(esObj);
-    poner('diaadia-nota', items.length ? String(items.length) + ' en listas' : '');
-    poner('diaadia-cuerpo', h('ul', { class: 'dia-lista' }, items.length ? items.map(function (x) {
+    var items = conectado ? lista(dd.items).filter(esObj) : [];
+    // Lo que llega por los motores (más lento): hoy nada; será lo que no sea la compra.
+    var lento = conectado ? h('ul', { class: 'dia-lista' }, items.length ? items.map(function (x) {
       return h('li', null,
         h('div', { class: 'dia-cab' },
           h('span', { class: 'dia-tipo' }, txt(x.tipo) || 'Lista'),
           txt(x.cuando) ? h('strong', null, txt(x.cuando)) : null),
         recorte(txt(x.texto) || '—', 'dia-texto'));
-    }) : h('li', { class: 'vacio' }, 'Nada en las listas')));
+    }) : h('li', { class: 'vacio' }, 'Nada en las listas')) : null;
+
+    if (compra.activa) {
+      // Página alojada: la compra llega en vivo, sin pasar por los motores.
+      var falta = faltaCompra();
+      tenue('diaadia-cuerpo', false);
+      poner('diaadia-nota', !falta ? '' : falta.nombres.length ? falta.nombres.length + ' por comprar' : 'nada que comprar');
+      pintarCompra(lento);
+      return;
+    }
+    tenue('diaadia-cuerpo', !conectado);
+    poner('diaadia-nota', conectado && items.length ? String(items.length) + ' en listas' : '');
+    poner('diaadia-cuerpo', conectado ? lento : sinConectar(dd.motivo, dd.error));
   }
 
   /* ───────── Pie ───────── */
@@ -884,7 +912,8 @@
 
   var CLAVE = 'panel.clave';         // localStorage: la clave de solo lectura
   var COPIA = 'panel.copia';         // localStorage: texto del último JSON recibido, por si falla la red
-  var CADUCA_MS = 10 * 60 * 1000;    // al volver a primer plano se piden datos nuevos si han pasado 10 minutos
+  var CADUCA_MS = 10 * 60 * 1000;    // con la página a la vista, se piden datos nuevos cada 10 minutos
+  var VIEJO_MS = 12 * 3600 * 1000;   // con datos de hace más de 12 horas se avisa arriba
   var CLAVE_RECHAZADA = 'La clave no vale o ha caducado.';
   var ultimaPeticion = 0;            // cuándo se pidieron los datos por última vez (Date.now())
   var pintado = null;                // los datos que hay ahora en el panel; null si no hay ninguno
@@ -905,7 +934,7 @@
    */
   function pedirDatos(clave) {
     ultimaPeticion = Date.now();
-    return fetch('https://api.github.com/repos/' + REPO_DATOS + '/contents/' + RUTA_DATOS, {
+    return fetch(API + '/repos/' + REPO_DATOS + '/contents/' + RUTA_DATOS, {
       cache: 'no-store',
       headers: {
         Authorization: 'Bearer ' + clave,
@@ -946,7 +975,15 @@
     if (conexion) conexion.remove();   // con ella se va el campo donde se tecleó la clave
     mostrar(d);
     pintado = d;
-    avisoRed('');
+    avisoRed(viejo(d));
+  }
+
+  /* Si lo último publicado tiene más de 12 horas, se dice: ningún motor está actualizando el panel. */
+  function viejo(d) {
+    var t = Date.parse(txt(d.generado));
+    if (isNaN(t) || Date.now() - t < VIEJO_MS) return '';
+    var horas = Math.round((Date.now() - t) / 3600000);
+    return 'Datos de hace ' + (horas < 48 ? horas + ' h' : Math.round(horas / 24) + ' días') + ': el panel no se está actualizando';
   }
 
   /* Fallo temporal: se queda lo que había (o la copia guardada) con el aviso. Sin nada que enseñar, error. */
@@ -1040,15 +1077,17 @@
       h('p', { class: 'conectar-frase' }, 'Pega la clave de solo lectura del panel. Se guarda solo en este dispositivo.'),
       form,
       // Si hay una clave guardada que GitHub ya no acepta, aquí se puede olvidar (el pie está oculto).
-      leer(CLAVE) ? boton('Olvidar la clave de este dispositivo', 'enlace', olvidar) : null));
+      leer(CLAVE) ? boton('Olvidar las claves de este dispositivo', 'enlace', olvidar) : null));
     estado('conexion');
     campo.focus();
   }
 
   function olvidar() {
-    if (!window.confirm('¿Olvidar la clave de este dispositivo?\n\nPara volver a ver el panel aquí tendrás que pegarla otra vez.')) return;
+    var sinSubir = compra.cola.length ? '\n\nOjo: hay ' + compra.cola.length + plural(compra.cola.length, ' cambio', ' cambios') + ' de la compra sin subir, que se perderán.' : '';
+    if (!window.confirm('¿Olvidar las claves de este dispositivo?\n\nPara volver a ver el panel aquí tendrás que pegarlas otra vez.' + sinSubir)) return;
     borrar(CLAVE);
     borrar(COPIA);
+    olvidarCompra();
     pintar({});   // los datos tampoco se quedan en la página
     pintado = null;
     avisoRed('');
@@ -1065,16 +1104,519 @@
       });
     });
     anadir(porId('pie-fuentes').parentNode, h('span', { class: 'pie-acciones' },
-      actualizar, boton('Olvidar la clave de este dispositivo', 'enlace', olvidar)));
+      actualizar, boton('Olvidar las claves de este dispositivo', 'enlace', olvidar)));
 
-    // Al volver a primer plano con datos de hace más de 10 minutos, se piden otra vez. El panel no se
-    // toca hasta que llega la respuesta, así que no parpadea. En la pantalla de conexión no se hace nada.
-    document.addEventListener('visibilitychange', function () {
+    // Con la página a la vista: la compra se mira cada 15 segundos y el resto cada 10 minutos (también
+    // al volver a primer plano). El panel no se toca hasta que llega la respuesta, así que no parpadea.
+    // En la pantalla de conexión no se hace nada.
+    function ronda() {
       if (document.visibilityState !== 'visible' || porId('conexion')) return;
       if (Date.now() - ultimaPeticion > CADUCA_MS) cargarGitHub();
-    });
+      if (compra.estado !== 'sinClave' && compra.estado !== 'clave') sincronizarCompra();
+    }
+    document.addEventListener('visibilitychange', ronda);
+    window.addEventListener('online', ronda);
+    window.setInterval(ronda, CADA_MS);
 
+    iniciarCompra();
     cargarGitHub();
+  }
+
+  /* ── Compra en vivo ──
+   *
+   * La lista de la compra de AppListas vive en otro repositorio privado (REPO_VIVO), en un
+   * solo fichero que la app y esta página leen y escriben directamente. Hace falta una
+   * segunda clave, que solo vale para ese repositorio y deja escribir en él.
+   *
+   * Cómo se escribe sin pisar a nadie: cada cambio hecho aquí se apunta en una cola; para
+   * subirlo se lee el fichero, se le aplica la cola y se escribe diciendo qué versión se
+   * leyó (su «sha»). Si entretanto escribió la app, GitHub lo rechaza y se repite.
+   *
+   * Reglas del fichero (las mismas que sigue la app): nada se borra, se marca «borrado»;
+   * en cada producto gana el cambio más reciente; lo que esta página no entiende se
+   * conserva tal cual; un fichero de una versión más nueva no se toca.
+   *
+   * La clave de la compra tiene los mismos cuidados que la otra: solo viaja a GitHub, en
+   * la cabecera Authorization, y no se pinta ni se escribe en la consola.
+   */
+
+  var CLAVE_VIVO = 'panel.claveVivo';   // localStorage: la clave de la compra (lee y escribe)
+  var COPIA_VIVO = 'panel.copiaVivo';   // localStorage: el último fichero leído, por si falla la red
+  var COLA_VIVO = 'panel.colaVivo';     // localStorage: cambios hechos aquí que aún no han subido
+  var CADA_MS = 15 * 1000;              // con la página a la vista, se mira si hay cambios cada 15 segundos
+  var compra = {
+    activa: false,        // solo en la página alojada hay compra en vivo
+    doc: null,            // lo último leído de GitHub
+    sha: null,            // su versión: hay que decirla al escribir
+    etiqueta: null,       // para preguntar «¿ha cambiado?» sin descargar
+    previa: null,         // { sha, hasta }: la versión que se acaba de sustituir, por si GitHub aún la sirve
+    cola: [],             // cambios por subir, en orden
+    estado: 'sinClave',   // 'sinClave' | 'cargando' | 'alDia' | 'sinConexion' | 'clave' | 'version' | 'ilegible'
+    cuando: 0,            // última vez que GitHub contestó bien
+    ocupada: false, otraVez: false,
+    cara: '',             // qué hay montado en la tarjeta: 'conexion' o 'lista'
+    abiertas: {},         // listas con «comprados» desplegado
+    mensaje: ''           // aviso breve junto al campo («ya está en la lista»)
+  };
+
+  function ms(s) { var n = Date.parse(txt(s)); return isNaN(n) ? 0 : n; }
+  function copiaDe(x) { return JSON.parse(JSON.stringify(x)); }
+  /* Como la app: «Plátanos», «platanos » y «PLÁTANOS» son el mismo producto. */
+  function claveNombre(s) { return txt(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  /* Un sello posterior al del dato que se está viendo, aunque el reloj de este aparato vaya atrasado. */
+  function sello(modificado) { return new Date(Math.max(Date.now(), ms(modificado) + 1)).toISOString(); }
+  /* Identificador nuevo, en mayúsculas como los escribe la app. */
+  function nuevoId() {
+    var c = window.crypto;
+    if (c.randomUUID) return c.randomUUID().toUpperCase();
+    var b = c.getRandomValues(new Uint8Array(16)), hx = '';
+    b[6] = b[6] & 15 | 64;
+    b[8] = b[8] & 63 | 128;
+    for (var i = 0; i < 16; i++) hx += (b[i] < 16 ? '0' : '') + b[i].toString(16);
+    return (hx.slice(0, 8) + '-' + hx.slice(8, 12) + '-' + hx.slice(12, 16) + '-' + hx.slice(16, 20) + '-' + hx.slice(20)).toUpperCase();
+  }
+  function aBase64(texto) {
+    var bytes = new TextEncoder().encode(texto), s = '';
+    for (var i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return window.btoa(s);
+  }
+  function deBase64(b64) {
+    var s = window.atob(String(b64).replace(/\s+/g, '')), bytes = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  /* El mismo objeto con las claves en orden alfabético: así el historial del fichero se lee bien. */
+  function ordenado(x) {
+    if (Array.isArray(x)) return x.map(ordenado);
+    if (!esObj(x)) return x;
+    var o = {};
+    Object.keys(x).sort().forEach(function (k) { o[k] = ordenado(x[k]); });
+    return o;
+  }
+  /* ¿Es un fichero que esta página sabe leer? 'ok', 'version' (más nuevo que ella) o 'ilegible'. */
+  function validez(doc) {
+    if (!esObj(doc) || typeof doc.version !== 'number') return 'ilegible';
+    if (doc.version > 1) return 'version';
+    return esObj(doc.listas) && esObj(doc.productos) ? 'ok' : 'ilegible';
+  }
+
+  /* ·· Hablar con GitHub ·· */
+
+  function cabecerasVivo(clave) {
+    return { Authorization: 'Bearer ' + clave, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  }
+  /* GitHub no acepta la clave ('clave') o es algo pasajero ('temporal': sin red, cupo agotado, 5xx). */
+  function tipoFallo(r) {
+    var sinCupo = (r.status === 403 || r.status === 429) && r.headers.get('x-ratelimit-remaining') === '0';
+    return (r.status === 401 || r.status === 403 || r.status === 404) && !sinCupo ? 'clave' : 'temporal';
+  }
+
+  /*
+   * Lee el fichero. Nunca rechaza; resuelve con una de estas formas:
+   *   { igual: true }              no ha cambiado desde `etiqueta`
+   *   { doc, sha, etiqueta }       el fichero y su versión
+   *   { fallo: 'clave' | 'temporal' | 'version' | 'ilegible' }
+   */
+  function leerCompra(clave, etiqueta) {
+    var cab = cabecerasVivo(clave);
+    if (etiqueta) cab['If-None-Match'] = etiqueta;
+    return fetch(API + '/repos/' + REPO_VIVO + '/contents/' + RUTA_VIVO, { cache: 'no-store', headers: cab }).then(function (r) {
+      if (r.status === 304) return { igual: true };
+      if (r.status !== 200) return { fallo: tipoFallo(r) };
+      return r.json().then(function (j) {
+        var doc;
+        try { doc = JSON.parse(deBase64(j.content)); } catch (e) { return { fallo: 'ilegible' }; }
+        var v = validez(doc);
+        return v === 'ok' && txt(j.sha) ? { doc: doc, sha: txt(j.sha), etiqueta: r.headers.get('ETag') } : { fallo: v === 'ok' ? 'ilegible' : v };
+      });
+    }).catch(function () { return { fallo: 'temporal' }; });
+  }
+
+  /* Escribe el fichero diciendo qué versión se leyó. Resuelve con { sha } o { fallo: 'choque' | 'clave' | 'temporal' }. */
+  function escribirCompra(clave, doc, sha) {
+    var cab = cabecerasVivo(clave);
+    cab['Content-Type'] = 'application/json';
+    return fetch(API + '/repos/' + REPO_VIVO + '/contents/' + RUTA_VIVO, {
+      method: 'PUT', cache: 'no-store', headers: cab,
+      body: JSON.stringify({ message: 'Compra: cambio desde el panel', content: aBase64(JSON.stringify(ordenado(doc), null, 1) + '\n'), sha: sha })
+    }).then(function (r) {
+      if (r.status === 200 || r.status === 201) {
+        return r.json().then(function (j) {
+          var nuevo = txt(obj(j.content).sha);
+          return nuevo ? { sha: nuevo } : { fallo: 'temporal' };
+        });
+      }
+      // 409: otro escribió entretanto y la versión que dijimos ya no es la última.
+      return { fallo: r.status === 409 || r.status === 422 ? 'choque' : tipoFallo(r) };
+    }).catch(function () { return { fallo: 'temporal' }; });
+  }
+
+  /* ·· Los cambios ·· */
+
+  /*
+   * Aplica al fichero un cambio de la cola (lo modifica). Devuelve false si ya no procede:
+   * ya estaba hecho, el producto ya no existe o alguien lo cambió después.
+   *   { op: 'alta',  id, lista, nombre, cuando }
+   *   { op: 'marca', id, comprado, cuando }
+   *   { op: 'baja',  id, cuando }
+   */
+  function aplicarCambio(doc, c) {
+    if (typeof c.id !== 'string' || !c.id || !ms(c.cuando)) return false;
+    var p = doc.productos[c.id];
+    if (c.op === 'alta') {
+      var l = doc.listas[c.lista];
+      if (p !== undefined || !txt(c.nombre) || !esObj(l) || l.borrado === true) return false;
+      doc.productos[c.id] = { lista: c.lista, nombre: txt(c.nombre), cantidad: '', comprado: false, orden: 0, creado: c.cuando, modificado: c.cuando };
+      return true;
+    }
+    // En cada producto gana el cambio más reciente.
+    if (!esObj(p) || p.borrado === true || ms(p.modificado) >= ms(c.cuando)) return false;
+    if (c.op === 'marca') {
+      if (p.comprado === (c.comprado === true)) return false;
+      p.comprado = c.comprado === true;
+    } else if (c.op === 'baja') {
+      p.borrado = true;
+    } else {
+      return false;
+    }
+    p.modificado = c.cuando;
+    return true;
+  }
+
+  function guardarCola() { guardar(COLA_VIVO, JSON.stringify(compra.cola)); }
+
+  /* Un cambio hecho aquí: se ve al instante y sube en cuanto se pueda. */
+  function cambiarCompra(c) {
+    compra.cola.push(c);
+    guardarCola();
+    compra.mensaje = '';
+    repintarCompra();
+    sincronizarCompra();
+  }
+
+  /* Trae lo que haya en GitHub y sube la cola. Nunca rechaza. */
+  function sincronizarCompra() {
+    var clave = leer(CLAVE_VIVO);
+    if (!compra.activa || !clave) return Promise.resolve();
+    if (compra.ocupada) { compra.otraVez = true; return Promise.resolve(); }
+    compra.ocupada = true;
+    return pasadaCompra(clave, 4).then(function (estado) {
+      compra.ocupada = false;
+      if (leer(CLAVE_VIVO) !== clave) return;   // entretanto se ha olvidado o cambiado la clave
+      compra.estado = estado;
+      if (estado === 'alDia') compra.cuando = Date.now();
+      repintarCompra();
+      if (compra.otraVez) { compra.otraVez = false; return sincronizarCompra(); }
+    });
+  }
+
+  /* Leer, aplicar la cola y escribir; si hay choque, otra vez. Resuelve con el estado en que queda la compra. */
+  function pasadaCompra(clave, intentos) {
+    return leerCompra(clave, compra.etiqueta).then(function (r) {
+      if (r.fallo) return r.fallo === 'temporal' ? 'sinConexion' : r.fallo;
+      // Justo después de escribir, GitHub puede servir todavía la versión anterior: no se le hace caso.
+      var atrasada = r.doc && compra.previa && r.sha === compra.previa.sha && Date.now() < compra.previa.hasta;
+      if (r.doc && !atrasada) {
+        compra.doc = r.doc;
+        compra.sha = r.sha;
+        compra.etiqueta = r.etiqueta;
+        guardar(COPIA_VIVO, JSON.stringify(r.doc));
+      }
+      if (!compra.sha) return 'sinConexion';
+      if (!compra.cola.length) return 'alDia';
+
+      var n = compra.cola.length, nuevo = copiaDe(compra.doc), cambia = false, leido = compra.sha;
+      compra.cola.forEach(function (c) { if (aplicarCambio(nuevo, c)) cambia = true; });
+      function hecho() {
+        compra.cola = compra.cola.slice(n);   // mientras subía se ha podido apuntar algo más
+        guardarCola();
+        return compra.cola.length && intentos > 1 ? pasadaCompra(clave, intentos - 1) : 'alDia';
+      }
+      if (!cambia) return hecho();
+      return escribirCompra(clave, nuevo, leido).then(function (w) {
+        if (w.sha) {
+          compra.previa = { sha: leido, hasta: Date.now() + 30000 };
+          compra.doc = nuevo;
+          compra.sha = w.sha;
+          compra.etiqueta = null;
+          guardar(COPIA_VIVO, JSON.stringify(nuevo));
+          return hecho();
+        }
+        if (w.fallo === 'choque') {
+          compra.etiqueta = null;   // hay que leer de nuevo sí o sí
+          return intentos > 1 ? pasadaCompra(clave, intentos - 1) : 'sinConexion';
+        }
+        return w.fallo === 'temporal' ? 'sinConexion' : w.fallo;
+      });
+    });
+  }
+
+  /* ·· Lo que se enseña ·· */
+
+  /* Lo último leído con los cambios de la cola ya puestos. null si aún no hay nada. */
+  function vistaCompra() {
+    if (!compra.doc) return null;
+    if (!compra.cola.length) return compra.doc;
+    var v = copiaDe(compra.doc);
+    compra.cola.forEach(function (c) { aplicarCambio(v, c); });
+    return v;
+  }
+  function listasCompra(v) {
+    return Object.keys(v.listas).filter(function (id) {
+      return esObj(v.listas[id]) && v.listas[id].borrado !== true;
+    }).map(function (id) {
+      var l = v.listas[id];
+      return { id: id, nombre: txt(l.nombre) || 'Compra', orden: num(l.orden) || 0, fecha: ms(l.fecha) };
+    }).sort(function (a, b) { return a.orden - b.orden || a.nombre.localeCompare(b.nombre, 'es'); });
+  }
+  function productosDe(v, listaId) {
+    return Object.keys(v.productos).filter(function (id) {
+      var p = v.productos[id];
+      return esObj(p) && p.borrado !== true && p.lista === listaId && txt(p.nombre);
+    }).map(function (id) {
+      var p = v.productos[id];
+      return { id: id, nombre: txt(p.nombre), cantidad: txt(p.cantidad), comprado: p.comprado === true,
+        orden: num(p.orden) || 0, creado: ms(p.creado), modificado: p.modificado };
+    }).sort(function (a, b) {
+      // Como en la app: primero los colocados a mano; el resto, por orden de llegada.
+      if ((a.orden > 0) !== (b.orden > 0)) return a.orden > 0 ? -1 : 1;
+      return a.orden - b.orden || a.creado - b.creado || a.nombre.localeCompare(b.nombre, 'es');
+    });
+  }
+
+  /* Lo que falta por comprar: { nombres, fecha } (fecha = el día de compra más próximo, en ms; 0 si no hay). null sin compra en vivo. */
+  function faltaCompra() {
+    var v = compra.activa ? vistaCompra() : null;
+    if (!v) return null;
+    var nombres = [], fecha = 0;
+    listasCompra(v).forEach(function (l) {
+      var faltan = productosDe(v, l.id).filter(function (p) { return !p.comprado; });
+      faltan.forEach(function (p) { nombres.push(p.nombre); });
+      if (faltan.length && l.fecha && (!fecha || l.fecha < fecha)) fecha = l.fecha;
+    });
+    return { nombres: nombres, fecha: fecha };
+  }
+  /* «hoy 18:00», «mañana 10:30», «sáb 2 18:00» */
+  function cuandoCompra(t) {
+    var f = new Date(t), hoy = new Date();
+    function dia0(x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); }
+    var dif = Math.round((dia0(f) - dia0(hoy)) / 86400000);
+    var dia = dif === 0 ? 'hoy' : dif === 1 ? 'mañana' : dif === -1 ? 'ayer'
+      : DIAS_ABR[(f.getDay() + 6) % 7] + ' ' + f.getDate() + (dif < -1 || dif > 6 ? ' ' + MESES_ABR[f.getMonth()] : '');
+    return dia + ' ' + dos(f.getHours()) + ':' + dos(f.getMinutes());
+  }
+  function textoCompra(falta) {
+    var n = falta.nombres, texto;
+    if (n.length === 1) texto = n[0];
+    else if (n.length <= 3) texto = n.slice(0, -1).join(', ') + ' y ' + n[n.length - 1];
+    else texto = n.slice(0, 3).join(', ') + ' y ' + (n.length - 3) + ' más';
+    return 'Comprar: ' + texto + (falta.fecha ? ' · ' + cuandoCompra(falta.fecha) : '');
+  }
+  function textoEstado() {
+    var n = compra.cola.length;
+    var porSubir = n ? ' · ' + n + plural(n, ' cambio', ' cambios') + ' por subir' : '';
+    if (compra.estado === 'alDia') {
+      var f = new Date(compra.cuando);
+      return n ? 'Subiendo…' : 'Al día · comprobado a las ' + dos(f.getHours()) + ':' + dos(f.getMinutes());
+    }
+    if (compra.estado === 'sinConexion') return 'Sin conexión' + (porSubir || ' · se ve la última copia');
+    if (compra.estado === 'version') return 'La compra usa un formato más nuevo que esta página: recárgala. Mientras, no se guarda nada.';
+    if (compra.estado === 'ilegible') return 'El fichero de la compra no se entiende. No se guarda nada hasta que se arregle.';
+    return 'Cargando…';
+  }
+
+  /* ·· La tarjeta ·· */
+
+  function filaProducto(p) {
+    var marca = h('button', { type: 'button', class: 'compra-marca', 'aria-pressed': p.comprado ? 'true' : 'false' },
+      h('span', { class: 'compra-caja' }, icono('check', 14)),
+      h('span', { class: 'compra-nombre' }, p.nombre, p.cantidad ? h('span', { class: 'compra-cant' }, ' · ' + p.cantidad) : null));
+    marca.addEventListener('click', function () {
+      cambiarCompra({ op: 'marca', id: p.id, comprado: !p.comprado, cuando: sello(p.modificado) });
+    });
+    var quitar = h('button', { type: 'button', class: 'compra-quitar', 'aria-label': 'Quitar ' + p.nombre, title: 'Quitar de la lista' }, '×');
+    quitar.addEventListener('click', function () {
+      cambiarCompra({ op: 'baja', id: p.id, cuando: sello(p.modificado) });
+    });
+    return h('li', null, marca, quitar);
+  }
+
+  function bloqueLista(v, l) {
+    var todos = productosDe(v, l.id);
+    var faltan = todos.filter(function (p) { return !p.comprado; });
+    var hechos = todos.filter(function (p) { return p.comprado; });
+    var plegado = null;
+    if (hechos.length) {
+      plegado = h('details', { class: 'compra-hechos', open: compra.abiertas[l.id] === true },
+        h('summary', null, hechos.length + plural(hechos.length, ' comprado', ' comprados')),
+        h('ul', { class: 'compra-items' }, hechos.map(filaProducto)));
+      plegado.addEventListener('toggle', function () { compra.abiertas[l.id] = plegado.open; });
+    }
+    return h('div', { class: 'compra-lista' },
+      h('div', { class: 'dia-cab' },
+        h('span', { class: 'dia-tipo' }, l.nombre),
+        l.fecha ? h('strong', null, cuandoCompra(l.fecha)) : null),
+      h('ul', { class: 'compra-items' }, faltan.length ? faltan.map(filaProducto)
+        : h('li', { class: 'vacio' }, hechos.length ? 'Todo comprado' : 'Nada que comprar')),
+      plegado);
+  }
+
+  /* El formulario para conectar la compra en este dispositivo. */
+  function caraConexion() {
+    // Como el de la otra clave: sin «name» ni «action», la clave no puede acabar en una URL.
+    var campo = h('input', {
+      id: 'clave-compra', type: 'password', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off',
+      spellcheck: 'false', 'aria-describedby': 'clave-compra-error'
+    });
+    var error = h('p', { class: 'conectar-error', id: 'clave-compra-error', role: 'alert' },
+      compra.estado === 'clave' ? 'GitHub ya no acepta la clave de la compra, o no deja escribir. Pega una nueva.' : '');
+    var enviar = h('button', { type: 'submit', class: 'boton' }, 'Conectar la compra');
+    var form = h('form', { class: 'conectar-form compra-conectar' },
+      h('p', { class: 'compra-frase' }, 'Tu lista de la compra de AppListas, aquí y al momento: lo que apuntes en un sitio aparece en el otro.'),
+      h('label', { for: 'clave-compra' }, 'Clave de la compra'), campo, error, enviar);
+
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var clave = campo.value.trim();
+      if (!/^[\x21-\x7e]+$/.test(clave)) {
+        error.textContent = clave ? 'La clave no lleva espacios ni tildes. Cópiala otra vez, entera.' : 'Pega la clave antes de conectar.';
+        return;
+      }
+      enviar.disabled = true;
+      enviar.textContent = 'Comprobando…';
+      error.textContent = '';
+      // Se prueba leyendo el fichero de verdad y solo se guarda si GitHub lo da.
+      leerCompra(clave, null).then(function (r) {
+        if (!form.isConnected) return;
+        var problema = '';
+        if (r.fallo === 'clave') problema = 'GitHub no acepta esta clave para la compra.';
+        else if (r.fallo === 'version') problema = 'La compra usa un formato más nuevo que esta página: recárgala y prueba otra vez.';
+        else if (r.fallo) problema = 'No se ha podido comprobar la clave: no hay conexión o GitHub no responde. Inténtalo otra vez.';
+        else if (!guardar(CLAVE_VIVO, clave)) problema = 'Este navegador no deja guardar la clave (¿navegación privada?).';
+        if (problema) {
+          enviar.disabled = false;
+          enviar.textContent = 'Conectar la compra';
+          error.textContent = problema;
+          return;
+        }
+        compra.doc = r.doc;
+        compra.sha = r.sha;
+        compra.etiqueta = r.etiqueta;
+        compra.estado = 'alDia';
+        compra.cuando = Date.now();
+        guardar(COPIA_VIVO, JSON.stringify(r.doc));
+        repintarCompra();
+        sincronizarCompra();   // por si quedaban cambios sin subir de antes
+      });
+    });
+    return form;
+  }
+
+  /* El campo para apuntar algo; se crea una vez y no se toca al refrescar, para no cortar lo que se está escribiendo. */
+  function caraLista() {
+    var campo = h('input', {
+      id: 'compra-campo', type: 'text', maxlength: 80, autocomplete: 'off', enterkeyhint: 'done',
+      placeholder: 'Apuntar algo…', 'aria-label': 'Apuntar en la compra'
+    });
+    var donde = h('select', { id: 'compra-donde', 'aria-label': 'En qué lista' });
+    var form = h('form', { class: 'compra-nuevo', id: 'compra-nuevo' }, campo, donde, h('button', { type: 'submit', class: 'boton' }, 'Añadir'));
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var nombre = campo.value.trim().replace(/\s+/g, ' '), v = vistaCompra();
+      if (!nombre || !v || !donde.value) return;
+      campo.value = '';
+      var igual = productosDe(v, donde.value).filter(function (p) { return claveNombre(p.nombre) === claveNombre(nombre); })[0];
+      if (igual && !igual.comprado) {
+        var dicho = compra.mensaje = '«' + igual.nombre + '» ya estaba en la lista.';
+        repintarCompra();
+        window.setTimeout(function () {
+          if (compra.mensaje !== dicho) return;
+          compra.mensaje = '';
+          repintarCompra();
+        }, 4000);
+      } else if (igual) {
+        // Estaba como comprado: vuelve a la lista en vez de duplicarse.
+        cambiarCompra({ op: 'marca', id: igual.id, comprado: false, cuando: sello(igual.modificado) });
+      } else {
+        cambiarCompra({ op: 'alta', id: nuevoId(), lista: donde.value, nombre: nombre, cuando: new Date().toISOString() });
+      }
+    });
+    return h('div', { class: 'compra', id: 'compra' },
+      h('div', { class: 'compra-listas', id: 'compra-listas' }),
+      form,
+      h('p', { class: 'compra-estado', id: 'compra-estado', role: 'status' }));
+  }
+
+  /* Pinta la compra dentro de la tarjeta «Día a día». `lento` es lo que llega por los motores (o null). */
+  function pintarCompra(lento) {
+    var v = vistaCompra();
+    var cara = !leer(CLAVE_VIVO) || compra.estado === 'clave' ? 'conexion' : 'lista';
+    if (cara === 'conexion') {
+      // El formulario se monta una vez por estado: refrescarlo borraría lo que se esté pegando.
+      if (compra.cara !== 'conexion:' + compra.estado) poner('diaadia-cuerpo', caraConexion(), lento);
+      compra.cara = 'conexion:' + compra.estado;
+      return;
+    }
+    if (compra.cara !== 'lista' || !porId('compra')) {
+      poner('diaadia-cuerpo', caraLista(), h('div', { id: 'diaadia-lento' }));
+      compra.cara = 'lista';
+    }
+    poner('diaadia-lento', lento);
+
+    var listas = v ? listasCompra(v) : [];
+    poner('compra-listas', !v ? null : listas.length ? listas.map(function (l) { return bloqueLista(v, l); })
+      : h('p', { class: 'vacio' }, 'Aún no hay listas. En AppListas, mantén pulsada una lista de la Compra y elige «Conectar con el panel».'));
+
+    // El selector de lista solo se rehace si las listas han cambiado, para no perder la elegida.
+    var donde = porId('compra-donde'), firma = JSON.stringify(listas.map(function (l) { return [l.id, l.nombre]; }));
+    if (donde.getAttribute('data-firma') !== firma) {
+      var elegida = donde.value;
+      donde.textContent = '';
+      listas.forEach(function (l) { anadir(donde, h('option', { value: l.id }, l.nombre)); });
+      if (listas.some(function (l) { return l.id === elegida; })) donde.value = elegida;
+      donde.setAttribute('data-firma', firma);
+    }
+    donde.hidden = listas.length < 2;
+    porId('compra-nuevo').hidden = !listas.length || compra.estado === 'version' || compra.estado === 'ilegible';
+
+    var mal = compra.estado === 'version' || compra.estado === 'ilegible';
+    var estado = poner('compra-estado', compra.mensaje ? compra.mensaje + ' ' : '', textoEstado());
+    estado.classList.toggle('mal', mal);
+  }
+
+  /* La compra ha cambiado: se repintan los tres sitios donde sale. Sin cambios, no se toca nada. */
+  function repintarCompra() {
+    if (!pintado) return;
+    var firma = JSON.stringify([vistaCompra(), compra.estado, compra.cola.length, compra.mensaje, Math.floor(compra.cuando / 60000), leer(CLAVE_VIVO) ? 1 : 0]);
+    if (firma === compra.firma) return;
+    compra.firma = firma;
+    pintarPendientes(pintado);
+    pintarFichas(pintado);
+    pintarDiaADia(pintado);
+  }
+
+  function iniciarCompra() {
+    compra.activa = true;
+    try { var cola = JSON.parse(leer(COLA_VIVO)); if (Array.isArray(cola)) compra.cola = cola.filter(esObj); } catch (e) { /* cola ilegible: se empieza sin ella */ }
+    try { var doc = JSON.parse(leer(COPIA_VIVO)); if (validez(doc) === 'ok') compra.doc = doc; } catch (e) { /* sin copia */ }
+    compra.estado = leer(CLAVE_VIVO) ? 'cargando' : 'sinClave';
+    sincronizarCompra();
+  }
+
+  /* Deja la compra como si este dispositivo nunca se hubiera conectado. */
+  function olvidarCompra() {
+    borrar(CLAVE_VIVO);
+    borrar(COPIA_VIVO);
+    borrar(COLA_VIVO);
+    compra.doc = null;
+    compra.sha = null;
+    compra.etiqueta = null;
+    compra.previa = null;
+    compra.cola = [];
+    compra.estado = 'sinClave';
+    compra.cara = '';
+    compra.firma = '';
+    compra.mensaje = '';
   }
 
   /* ── Arranque ── */

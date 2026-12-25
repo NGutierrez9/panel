@@ -1629,7 +1629,18 @@
     return alojada || forzado ? 'github' : 'local';
   }
 
+  /* La página de pruebas es idéntica a la de verdad: que se note, para que nadie
+     pegue en ella una clave de verdad (no llegaría a GitHub). */
+  function avisarDePruebas() {
+    if (API === 'https://api.github.com') return;
+    document.body.insertBefore(
+      h('p', { class: 'aviso-pruebas', role: 'note' },
+        'Página de pruebas: habla con un servidor de este ordenador, no con GitHub. No pegues aquí tus claves de verdad.'),
+      document.body.firstChild);
+  }
+
   function iniciar() {
+    avisarDePruebas();
     var m = modo();
     if (m === 'incrustado') mostrar(window.PANEL_DATOS);
     else if (m === 'github') iniciarGitHub();

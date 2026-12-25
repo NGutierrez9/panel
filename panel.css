@@ -746,3 +746,10 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
 
 .compra-conectar { margin-top: 0; }
 .compra-frase { font-size: 14px; line-height: 19px; color: var(--tinta-2); }
+
+
+/* Solo en la página de pruebas (?api=local en este ordenador). */
+.aviso-pruebas {
+  position: sticky; top: 0; z-index: 50; margin: 0; padding: 10px 16px;
+  background: #B5432E; color: #FFFCF6; font-weight: 700; font-size: 14px; text-align: center;
+}

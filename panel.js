@@ -1642,6 +1642,8 @@
     return Object.keys(todas).map(function (id) {
       var x = todas[id], cuando = esObj(x) ? ms(x.fecha) : 0;
       if (!cuando || x.borrado === true || !txt(x.titulo)) return null;
+      // Este panel es de la vida personal: lo que cuelga de una carpeta «Trabajo» del inicio no se enseña.
+      if (claveNombre(lista(x.carpetas)[0]) === 'trabajo') return null;
       var f = new Date(cuando);
       return { id: id, titulo: txt(x.titulo), deLista: txt(x.lista), cuando: cuando,
         dia: fecha(f.getFullYear() + '-' + dos(f.getMonth() + 1) + '-' + dos(f.getDate())),

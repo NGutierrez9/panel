@@ -98,7 +98,8 @@
     if (n < 0) return haceDias(-n);
     if (n === 0) return 'hoy';
     if (n === 1) return 'mañana';
-    return n <= 13 ? 'en ' + n + ' días' : '≈' + Math.round(n / 7) + ' sem';
+    // Hasta un mes, el día exacto: a tres semanas de un examen «≈3 sem» no ayuda a planificar.
+    return n <= 31 ? 'en ' + n + ' días' : '≈' + Math.round(n / 7) + ' sem';
   }
 
   /* Horas «HH:MM» → minutos del día. */
@@ -578,7 +579,9 @@
     piezas.push(h('ul', { class: 'viene-lista' }, items.length ? items.map(function (it) {
       return h('li', { 'data-frente': it.frente },
         // Dentro de las dos semanas de la tira, «vie 15»; más allá, «15 feb».
-        h('span', { class: 'viene-fecha' }, !it.f ? '—' : it.en !== null && it.en > 13 ? fCorta(it.f, hoy) : fDia(it.f)),
+        // El año solo hace falta si queda casi un año: «13 ene» en diciembre no se confunde con nada.
+        h('span', { class: 'viene-fecha' }, !it.f ? '—' : it.en === null || it.en <= 13 ? fDia(it.f)
+          : it.en < 330 ? it.f.d + ' ' + MESES_ABR[it.f.m] : fCorta(it.f, hoy)),
         recorte(it.texto, 'viene-texto'),
         h('span', { class: 'viene-en' }, enDias(it.en)));
     }) : h('li', { class: 'vacio' }, 'Nada a la vista')));
@@ -587,6 +590,16 @@
   }
 
   /* ───────── Frente: Universidad ───────── */
+
+  /* Cuenta atrás de un examen, siempre en días exactos: es con lo que se planifica. */
+  function faltan(n) {
+    if (n === null) return null;
+    if (n < 0) return h('span', { class: 'fila-dias pasado' }, 'pasado');
+    var clase = 'fila-dias' + (n <= 21 ? ' cerca' : '');
+    if (n === 0) return h('span', { class: clase }, 'hoy');
+    if (n === 1) return h('span', { class: clase }, 'mañana');
+    return h('span', { class: clase }, h('b', null, String(n)), ' días');
+  }
 
   function pintarUniversidad(d, hoy) {
     var u = obj(obj(d.frentes).universidad), conectado = u.conectado === true;
@@ -617,10 +630,16 @@
     if (asig.conectado === true) {
       var its = lista(asig.items).filter(esObj);
       filas = h('ul', { class: 'filas' }, its.length ? its.map(function (x) {
-        var f = fecha(x.fecha);
-        var cuando = [txt(x.tipo), f ? fDia(f) + ' ' + MESES_ABR[f.m] : txt(x.detalle)].filter(Boolean).join(' · ');
-        return h('li', null, h('span', null, txt(x.nombre) || txt(x.texto) || '—'),
-          cuando ? h('span', { class: 'fila-nota' }, cuando) : null);
+        var f = fecha(x.fecha), en = num(x.enDias), estado = txt(x.estado);
+        if (en === null && f && hoy) en = f.n - hoy.n;
+        var cuando = [txt(x.tipo), f ? fDia(f) + ' ' + MESES_ABR[f.m] : txt(x.detalle), f ? txt(x.hora) : '']
+          .filter(Boolean).join(' · ');
+        return h('li', null,
+          h('span', { class: 'fila-texto' },
+            h('strong', null, txt(x.nombre) || txt(x.texto) || '—'),
+            cuando ? h('span', { class: 'fila-cuando' }, cuando) : null,
+            estado ? h('span', { class: 'fila-estado', title: estado }, estado) : null),
+          faltan(en));
       }) : h('li', { class: 'vacio' }, 'Sin fechas de asignaturas'));
     } else {
       filas = h('p', { class: 'fila-tenue' }, h('span', null, 'Asignaturas'),

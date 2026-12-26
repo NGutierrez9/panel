@@ -408,6 +408,15 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
 .fila-tenue span:first-child { font-weight: 600; }
 .filas > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; border-top: 1px solid var(--linea); }
 .fila-nota { flex: none; font-size: 12px; font-weight: 700; color: var(--f-tinta); }
+/* Una asignatura: nombre, cuándo es el examen, cómo va; y a la derecha los días que faltan. */
+.fila-texto { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 8px 0; }
+.fila-texto strong { font-size: 14px; line-height: 18px; }
+.fila-cuando { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--f-tinta); }
+.fila-estado { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; line-height: 16px; color: var(--tinta-3); }
+.fila-dias { flex: none; padding: 5px 11px; border-radius: 999px; background: var(--f-suave); color: var(--f-tinta); font-size: 12px; line-height: 18px; font-weight: 700; white-space: nowrap; }
+.fila-dias b { margin-right: 3px; font: 800 17px/18px var(--f-titulos); }
+.fila-dias.cerca { background: var(--f); color: var(--f-sobre); }
+.fila-dias.pasado { padding-right: 0; background: none; color: var(--tinta-3); font-weight: 600; }
 
 /* Deporte */
 .carrera { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--dep-suave); }
@@ -582,6 +591,9 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
   .fila-tenue { padding-top: 8px; font-size: 12.5px; line-height: 16px; }
   .uni-principal + * { margin-top: auto; }
   .filas > li { min-height: 30px; font-size: 13.5px; }
+  /* En pantalla grande todo cabe de un vistazo: el estado, en una línea (entero al pasar el ratón). */
+  .fila-texto { padding: 5px 0; }
+  .fila-estado { -webkit-line-clamp: 1; }
 
   .aviso { padding: 5px 9px; font-size: 12.5px; line-height: 16px; }
   .carrera { padding: 4px 12px; border-radius: 14px; }

@@ -1009,6 +1009,11 @@
     poner('pie-fuentes', FUENTES.map(function (par) {
       var x = obj(fuentes[par[0]]), ok = x.ok === true;
       var estado = ok ? 'al día' : (txt(x.error) || 'sin datos');
+      // AppListas no pasa por los motores: llega en vivo, y su luz dice cómo va eso.
+      if (par[0] === 'appListas' && compra.activa && leer(CLAVE_VIVO)) {
+        ok = compra.estado === 'alDia';
+        estado = ok ? 'en vivo' : compra.estado === 'cargando' ? 'cargando' : compra.estado === 'sinConexion' ? 'sin conexión' : 'no se puede leer';
+      }
       return h('li', { title: par[1] + ': ' + estado },
         h('span', { class: 'luz' + (ok ? ' ok' : ''), 'aria-hidden': 'true' }),
         par[1], oculto(': ' + estado));
@@ -1865,6 +1870,7 @@
     pintarFichas(pintado);
     pintarLoQueViene(pintado, fecha(obj(pintado.hoy).fecha));
     pintarDiaADia(pintado);
+    pintarPie(pintado);
     if (foco) {
       var casillas = document.querySelectorAll('.tarea-marca');
       for (var i = 0; i < casillas.length; i++) if (casillas[i].getAttribute('data-tarea') === foco) { casillas[i].focus(); break; }

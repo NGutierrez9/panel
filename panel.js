@@ -361,22 +361,27 @@
 
   function pintarPendientes(d) {
     var items = lista(d.pendientes).filter(esObj);
-    // Lo que falta por comprar entra como un pendiente más, detrás de los avisos del propio panel.
-    var falta = faltaCompra(), ir = null;
-    if (falta && falta.nombres.length) {
-      var corte = 0;
-      while (corte < items.length && items[corte].frente === 'sistema') corte++;
-      ir = { frente: 'diaADia', etiqueta: 'Compra', texto: textoCompra(falta) };
-      items = items.slice(0, corte).concat([ir], items.slice(corte));
-    }
-    var n = poner('pend-n', String(items.length), oculto(plural(items.length, ' pendiente', ' pendientes')));
-    if (n) n.hidden = !items.length;
+    // Detrás de los avisos del propio panel entran lo atrasado de AppListas (lo importante
+    // primero) y, como un pendiente más, lo que falta por comprar.
+    var falta = faltaCompra(), ir = null, corte = 0;
+    while (corte < items.length && items[corte].frente === 'sistema') corte++;
+    var atrasadas = (tareasVivas(d) || []).filter(function (t) { return t.atrasada; })
+      .sort(function (a, b) { return (b.importante ? 1 : 0) - (a.importante ? 1 : 0) || a.cuando - b.cuando; })
+      .map(function (t) { return { frente: t.frente, texto: textoTarea(t), tarea: t }; });
+    if (falta && falta.nombres.length) ir = { frente: 'diaADia', etiqueta: 'Compra', texto: textoCompra(falta) };
+    items = items.slice(0, corte).concat(atrasadas, ir ? [ir] : [], items.slice(corte));
+    var cuenta = items.filter(function (p) { return !(p.tarea && p.tarea.hecha); }).length;
+    var n = poner('pend-n', String(cuenta), oculto(plural(cuenta, ' pendiente', ' pendientes')));
+    if (n) n.hidden = !cuenta;
     poner('pend-lista', items.length ? items.map(function (p) {
       var etq = txt(p.etiqueta) || (tiene(FRENTES, p.frente) ? FRENTES[p.frente] : '');
-      var texto = recorte(txt(p.texto) || '—', 'pend-texto');
-      return h('li', { 'data-frente': frente(p.frente) },
+      var texto = recorte(txt(p.texto) || '—', 'pend-texto'), t = p.tarea;
+      return h('li', { 'data-frente': frente(p.frente), class: t && t.hecha ? 'hecha' : null },
         etq ? h('span', { class: 'etq', title: etq }, h('span', null, etq)) : null,
-        p === ir ? h('a', { class: 'pend-enlace', href: '#f-diaadia' }, texto) : texto);
+        p === ir ? h('a', { class: 'pend-enlace', href: '#f-diaadia' }, texto)
+          // De una tarea atrasada se dice debajo cuándo tocaba.
+          : t ? h('span', { class: 'pend-tarea' }, texto, h('span', { class: 'pend-cuando' }, 'Tocaba ' + cuandoCompra(t.cuando))) : texto,
+        t ? casillaTarea(t) : null);
     }) : h('li', { class: 'vacio' }, 'Nada pendiente'));
   }
 
@@ -689,18 +694,30 @@
 
   function pintarLoQueViene(d, hoy) {
     var v = obj(d.loQueViene), conectado = v.conectado === true;
-    tenue('viene-cuerpo', !conectado);
-    if (!conectado) {
+    // Lo que tiene fecha en AppListas y aún no ha llegado: hasta un mes vista, para que la
+    // tarjeta no crezca sin fin; lo de más adelante solo se cuenta.
+    var deVerdad = hoyDeVerdad(), lejos = 0;
+    var tareas = (tareasVivas(d) || []).filter(function (t) {
+      if (t.atrasada) return false;
+      if (t.dia.n - deVerdad.n <= 30) return true;
+      lejos++;
+      return false;
+    });
+    tenue('viene-cuerpo', !conectado && !tareas.length);
+    if (!conectado && !tareas.length) {
       poner('viene-nota');
       poner('viene-cuerpo', sinConectar(v.motivo, v.error));
       return;
     }
-    var items = lista(v.items).filter(esObj).map(function (x) {
+    var items = (conectado ? lista(v.items) : []).filter(esObj).map(function (x) {
       var f = fecha(x.fecha), en = num(x.enDias);
       if (en === null && f && hoy) en = f.n - hoy.n;
-      return { f: f, en: en, texto: txt(x.texto) || '—', frente: frente(x.frente) };
-    });
-    items.sort(function (a, b) { return (a.f ? a.f.n : Infinity) - (b.f ? b.f.n : Infinity); });
+      return { f: f, en: en, texto: txt(x.texto) || '—', frente: frente(x.frente), cuando: 0 };
+    }).concat(tareas.map(function (t) {
+      return { f: t.dia, en: t.dia.n - deVerdad.n, texto: textoTarea(t), frente: t.frente, cuando: t.cuando, tarea: t };
+    }));
+    items.sort(function (a, b) { return (a.f ? a.f.n : Infinity) - (b.f ? b.f.n : Infinity) || a.cuando - b.cuando; });
+    var hayCasillas = items.some(function (it) { return it.tarea && it.tarea.marcable; });
 
     var piezas = [];
     if (hoy) {
@@ -708,7 +725,7 @@
       var tira = [];
       for (var k = 0; k < 14; k++) {
         var f = deDias(hoy.n + k);
-        var toca = items.filter(function (it) { return it.f && it.f.n === f.n; })[0];
+        var toca = items.filter(function (it) { return it.f && it.f.n === f.n && !(it.tarea && it.tarea.hecha); })[0];
         tira.push(h('li', { class: (k === 0 ? 'es-hoy' : '') + (f.dds >= 5 ? ' finde' : '') },
           h('span', { class: 'tira-letra' }, LETRAS[f.dds]),
           h('span', { class: 'tira-num' }, String(f.d)),
@@ -717,14 +734,19 @@
       piezas.push(h('ul', { class: 'tira', 'aria-hidden': 'true' }, tira));
     }
     piezas.push(h('ul', { class: 'viene-lista' }, items.length ? items.map(function (it) {
-      return h('li', { 'data-frente': it.frente },
+      var t = it.tarea;
+      return h('li', { 'data-frente': it.frente, class: t && t.hecha ? 'hecha' : null },
         // Dentro de las dos semanas de la tira, «vie 15»; más allá, «15 feb».
         // El año solo hace falta si queda casi un año: «13 ene» en diciembre no se confunde con nada.
         h('span', { class: 'viene-fecha' }, !it.f ? '—' : it.en === null || it.en <= 13 ? fDia(it.f)
           : it.en < 330 ? it.f.d + ' ' + MESES_ABR[it.f.m] : fCorta(it.f, hoy)),
         recorte(it.texto, 'viene-texto'),
-        h('span', { class: 'viene-en' }, enDias(it.en)));
+        // De una tarea de hoy o de mañana importa la hora.
+        h('span', { class: 'viene-en' }, enDias(it.en) + (t && it.en <= 1 ? ' ' + t.hora : '')),
+        // Con casillas en la lista, las filas sin ella guardan su sitio: así todo queda alineado.
+        hayCasillas ? (t && casillaTarea(t)) || h('span', { class: 'tarea-sitio' }) : null);
     }) : h('li', { class: 'vacio' }, 'Nada a la vista')));
+    if (lejos) piezas.push(h('p', { class: 'viene-mas' }, 'Y ' + lejos + ' más en tus listas, a más de un mes.'));
     poner('viene-nota', hoy ? '14 días' : '');
     poner('viene-cuerpo', piezas);
   }
@@ -1429,9 +1451,18 @@
    *   { op: 'alta',  id, lista, nombre, cuando }
    *   { op: 'marca', id, comprado, cuando }
    *   { op: 'baja',  id, cuando }
+   *   { op: 'tarea', id, hecha, cuando }     lo único que se cambia aquí de una tarea de AppListas
    */
   function aplicarCambio(doc, c) {
     if (typeof c.id !== 'string' || !c.id || !ms(c.cuando)) return false;
+    if (c.op === 'tarea') {
+      var t = obj(doc.tareas)[c.id];
+      if (!esObj(t) || t.borrado === true || ms(t.modificado) >= ms(c.cuando)) return false;
+      if ((t.hecha === true) === (c.hecha === true)) return false;
+      t.hecha = c.hecha === true;
+      t.modificado = c.cuando;
+      return true;
+    }
     var p = doc.productos[c.id];
     if (c.op === 'alta') {
       var l = doc.listas[c.lista];
@@ -1566,6 +1597,73 @@
     });
     return { nombres: nombres, fecha: fecha };
   }
+  /* ·· Lo que tiene fecha en AppListas ··
+   *
+   * Viaja en el fichero de la compra, en `tareas`. Lo sube la app (tareas sueltas, listas y
+   * líneas con fecha) y aquí se enseña. Lo único que esta página escribe en una tarea es
+   * «hecha»: la app lo recibe y hace lo demás (completarla o pasarla a su siguiente fecha).
+   */
+
+  var recienHechas = {};   // las marcadas aquí en esta visita: siguen a la vista, tachadas, por si fue sin querer
+
+  /* El día de hoy según este aparato (el de los datos puede ser de la última vez que se generaron). */
+  function hoyDeVerdad() {
+    var f = new Date();
+    return fecha(f.getFullYear() + '-' + dos(f.getMonth() + 1) + '-' + dos(f.getDate()));
+  }
+
+  /* De qué es una tarea, por sus carpetas de la app (de la del inicio a la más cercana): por el
+     nombre de la carpeta o porque se llama como algo que ya sale en el panel. */
+  function frenteTarea(carpetas, d) {
+    var fr = obj(obj(d).frentes), uni = obj(fr.universidad);
+    function nombres(xs) { return xs.map(function (x) { return claveNombre(obj(x).nombre); }).filter(Boolean); }
+    var deUni = nombres(lista(obj(uni.asignaturas).items).concat([uni.principal]));
+    var deProyectos = nombres(lista(obj(fr.proyectos).items));
+    for (var i = 0; i < carpetas.length; i++) {
+      var c = claveNombre(carpetas[i]);
+      if (/^(uni|estudi)/.test(c) || deUni.indexOf(c) >= 0) return 'universidad';
+      if (/^proyecto/.test(c) || deProyectos.indexOf(c) >= 0) return 'proyectos';
+      if (/^(deporte|entren|gimnasio)/.test(c)) return 'deporte';
+    }
+    return 'diaADia';
+  }
+
+  /* Las tareas con fecha, de la más próxima a la más lejana: sin hacer, o recién marcadas aquí.
+     null sin compra en vivo. */
+  function tareasVivas(d) {
+    var v = compra.activa ? vistaCompra() : null;
+    if (!v) return null;
+    var todas = obj(v.tareas), ahora = Date.now();
+    return Object.keys(todas).map(function (id) {
+      var x = todas[id], cuando = esObj(x) ? ms(x.fecha) : 0;
+      if (!cuando || x.borrado === true || !txt(x.titulo)) return null;
+      var f = new Date(cuando);
+      return { id: id, titulo: txt(x.titulo), deLista: txt(x.lista), cuando: cuando,
+        dia: fecha(f.getFullYear() + '-' + dos(f.getMonth() + 1) + '-' + dos(f.getDate())),
+        hora: dos(f.getHours()) + ':' + dos(f.getMinutes()),
+        hecha: x.hecha === true, importante: x.importante === true, atrasada: cuando < ahora,
+        // Una lista entera no se marca desde aquí: se completa en la app, línea a línea.
+        marcable: x.tipo === 'tarea' || x.tipo === 'linea',
+        frente: frenteTarea(lista(x.carpetas).map(txt), d), modificado: x.modificado };
+    }).filter(function (t) { return t && t.dia && (!t.hecha || recienHechas[t.id] === true); })
+      .sort(function (a, b) { return a.cuando - b.cuando || a.titulo.localeCompare(b.titulo, 'es'); });
+  }
+  /* Una línea se nombra con su lista: «Reservar hotel · Viaje». */
+  function textoTarea(t) { return t.titulo + (t.deLista ? ' · ' + t.deLista : ''); }
+
+  /* La casilla de una tarea. Marcarla aquí la da por hecha en la app. */
+  function casillaTarea(t) {
+    if (!t.marcable || compra.estado === 'version' || compra.estado === 'ilegible') return null;
+    var b = h('button', { type: 'button', class: 'tarea-marca', 'data-tarea': t.id, 'aria-pressed': t.hecha ? 'true' : 'false',
+      'aria-label': (t.hecha ? 'Desmarcar: ' : 'Marcar como hecha: ') + t.titulo, title: t.hecha ? 'Desmarcar' : 'Marcar como hecha' },
+      h('span', { class: 'compra-caja' }, icono('check', 14)));
+    b.addEventListener('click', function () {
+      recienHechas[t.id] = true;
+      cambiarCompra({ op: 'tarea', id: t.id, hecha: !t.hecha, cuando: sello(t.modificado) });
+    });
+    return b;
+  }
+
   /* «hoy 18:00», «mañana 10:30», «sáb 2 18:00» */
   function cuandoCompra(t) {
     var f = new Date(t), hoy = new Date();
@@ -1761,9 +1859,16 @@
     var firma = JSON.stringify([vistaCompra(), compra.estado, compra.cola.length, compra.mensaje, Math.floor(compra.cuando / 60000), leer(CLAVE_VIVO) ? 1 : 0]);
     if (firma === compra.firma) return;
     compra.firma = firma;
+    // Las casillas de las tareas se vuelven a crear: la que tenía el foco lo recupera.
+    var foco = document.activeElement && document.activeElement.getAttribute('data-tarea');
     pintarPendientes(pintado);
     pintarFichas(pintado);
+    pintarLoQueViene(pintado, fecha(obj(pintado.hoy).fecha));
     pintarDiaADia(pintado);
+    if (foco) {
+      var casillas = document.querySelectorAll('.tarea-marca');
+      for (var i = 0; i < casillas.length; i++) if (casillas[i].getAttribute('data-tarea') === foco) { casillas[i].focus(); break; }
+    }
   }
 
   function iniciarCompra() {
@@ -2017,6 +2122,18 @@
       grupos.push({ nombre: 'Día a día', items: [{ titulo: 'Ir a comprar', frente: 'diaADia',
         nota: falta.nombres.length ? falta.nombres.length + ' por comprar' : '' }] });
     }
+
+    // Lo que tiene fecha en AppListas: lo atrasado y lo del próximo mes, sin repetir títulos.
+    var limite = Date.now() + 30 * 864e5, vistos = Object.create(null);
+    var deListas = (tareasVivas(d) || []).filter(function (t) {
+      var titulo = t.titulo.slice(0, 60);
+      if (t.hecha || t.cuando > limite || vistos[titulo]) return false;
+      vistos[titulo] = true;
+      return true;
+    }).slice(0, 8).map(function (t) {
+      return { titulo: t.titulo.slice(0, 60), frente: t.frente, nota: t.atrasada ? 'atrasada' : cuandoCompra(t.cuando) };
+    });
+    if (deListas.length) grupos.push({ nombre: 'De tus listas', items: deListas });
     return grupos;
   }
 

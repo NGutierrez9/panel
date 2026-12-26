@@ -202,6 +202,10 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
 .b-trabajo .bloque-texto { font-weight: 400; color: #CFC8BB; }
 .b-libre .punto { background: none; border: 1.5px dashed var(--osc-texto-3); }
 .b-libre .bloque-texto { font-weight: 400; }
+.b-plan[data-frente="universidad"] .punto { background: #6F78FF; }
+.b-plan[data-frente="deporte"] .punto { background: #FF9468; }
+.b-plan[data-frente="proyectos"] .punto { background: #35B5A3; }
+.b-plan[data-frente="diaADia"] .punto { background: var(--dia); }
 
 /* Esta noche: lo más destacado de la página */
 .noche {
@@ -231,6 +235,13 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
   background: rgba(0, 0, 0, .22); color: #fff; font-size: 11px; line-height: 14px; font-weight: 600; white-space: nowrap;
 }
 .noche[data-frente="diaADia"] .noche-origen { background: rgba(46, 33, 0, .14); color: var(--dia-oscuro); }
+/* Cambiar a mano lo de esta noche */
+.noche-cambiar {
+  flex: none; min-height: 32px; margin: 0; padding: 0 14px; border: 1.5px solid currentColor; border-radius: 16px;
+  background: none; color: inherit; font: 700 13px/16px var(--f-texto); cursor: pointer;
+}
+.noche-cambiar:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.noche.libre .noche-cambiar { color: var(--osc-texto-2); }
 .noche.libre { background: none; border: 1.5px dashed #6E675B; color: var(--tarjeta); --noche-2: var(--osc-texto-3); }
 .noche.libre .noche-titulo { color: var(--osc-texto-2); }
 
@@ -301,6 +312,28 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
 .celda.t-libre.pasada { border-color: #DDD3C0; }
 .celda.vacia { background: none; color: var(--tinta-3); font-weight: 500; }
 
+/* Huecos que se reparten a mano. Lo que propone la regla para las noches que vienen va en tinte
+   suave; lo elegido a mano, en color lleno y con un punto. */
+.celda.e-regla { background: var(--c-suave); color: var(--c-tinta); }
+.celda.e-elegido { position: relative; }
+.celda.e-elegido::after {
+  content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor;
+}
+.celda.pasada.e-elegido { background: var(--c-suave); color: var(--c-tinta); }
+button.celda {
+  justify-self: stretch; align-self: stretch; margin: 0;
+  font-family: inherit; cursor: pointer;
+  -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
+}
+button.celda:not(.t-libre) { border: 0; }
+button.celda:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2px; }
+@media (hover: hover) {
+  button.celda:hover { filter: brightness(.95); }
+  button.celda.t-libre:hover { filter: none; border-color: var(--tinta-3); background: var(--crema); color: var(--tinta-2); }
+}
+.c-mas { font-weight: 700; }
+
 /* Rejilla L–D por franjas (tableta y PC) */
 .sem-rejilla {
   display: none;
@@ -325,6 +358,16 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
 }
 .sem-rejilla .c-noche:not(.t-libre) .c-texto { justify-content: flex-start; }
 .sem-rejilla .c-noche.es-hoy:not(.t-libre) { outline: 2.5px solid var(--tinta); outline-offset: 1px; }
+/* Día sin jornada: mañana y tarde se reparten la columna */
+.sem-doble { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
+.sem-doble > .celda { flex: 1 1 0; }
+/* Lo escrito a mano puede ser largo: en la rejilla, tres líneas como mucho (entero al tocarlo) */
+.sem-rejilla .celda.e-elegido { overflow: hidden; }
+.sem-rejilla .celda.e-elegido .c-texto > span:not(.c-marca) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+/* La semana siguiente no lleva «esta noche»: su fila de noche puede ser más baja */
+.sem-sig .sem-rejilla { grid-template-rows: 36px minmax(44px, auto) 34px minmax(44px, auto) minmax(64px, auto); }
 
 /* Lista compacta (móvil): día → mañana / tarde / noche */
 .sem-lista { display: flex; flex-direction: column; gap: 5px; }
@@ -334,20 +377,40 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
 .sem-etq strong { color: var(--tinta); }
 .sem-fila.pasado .sem-etq strong { color: var(--tinta-3); }
 .sem-fila.es-hoy .sem-etq {
-  display: flex; align-items: center; justify-content: center; gap: 3px; height: 28px; padding: 0;
+  display: flex; align-items: center; justify-content: center; gap: 3px; height: 32px; padding: 0;
   border-radius: 9px; background: var(--tinta); color: var(--tarjeta); font-weight: 700;
 }
 .sem-fila.es-hoy .sem-etq strong { color: inherit; }
-.sem-lista .celda { flex-direction: row; gap: 4px; height: 28px; padding: 0 4px; border-radius: 9px; white-space: nowrap; }
+.sem-lista .celda { flex-direction: row; gap: 4px; height: 32px; padding: 0 4px; border-radius: 9px; white-space: nowrap; }
 .sem-lista .c-texto { flex-wrap: nowrap; }
 .sem-lista .c-texto > span:not(.c-marca) { overflow: hidden; text-overflow: ellipsis; }
 .sem-lista .c-detalle { display: none; }
-.sem-lista .c-noche:not(.t-libre) { flex-wrap: wrap; align-content: flex-start; justify-content: space-between; column-gap: 6px; padding: 0 8px; line-height: 28px; }
-.sem-lista .c-noche:not(.t-libre) .c-detalle { display: block; flex: none; font-size: 11.5px; }
+/* La noche y lo elegido a mano, con el nombre entero: en dos líneas si no cabe en una */
+.sem-lista .c-noche:not(.t-libre) { justify-content: flex-start; padding: 0 8px; white-space: normal; text-align: left; }
+.sem-lista .c-noche:not(.t-libre) .c-texto { justify-content: flex-start; }
+.sem-lista .celda.e-elegido { padding: 0 8px 0 5px; white-space: normal; }
+.sem-lista .c-noche:not(.t-libre) .c-texto > span:not(.c-marca),
+.sem-lista .celda.e-elegido .c-texto > span:not(.c-marca) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
 /* Fila de hoy: banda crema, como la columna de hoy en la rejilla */
 .sem-fila.es-hoy { border-radius: 9px; background: var(--crema); box-shadow: 0 0 0 3px var(--crema); }
 
 .sem-trabajo { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px; color: var(--tinta-3); }
+
+/* La semana siguiente, plegada */
+.sem-sig > summary {
+  display: flex; align-items: baseline; gap: 8px; padding: 4px 0;
+  font: 700 15px/20px var(--f-titulos); cursor: pointer; list-style: none;
+}
+.sem-sig > summary::-webkit-details-marker { display: none; }
+.sem-sig > summary::before { content: '+'; flex: none; width: 12px; color: var(--tinta-3); }
+.sem-sig[open] > summary::before { content: '−'; }
+.sem-sig[open] > summary { margin-bottom: 8px; }
+.sem-sig > summary .cab-nota { margin-left: auto; font: 400 13px/18px var(--f-texto); }
+.sem-sig > summary:focus-visible { outline: 3px solid var(--uni); outline-offset: 2px; border-radius: 8px; }
+.sem-estado { font-size: 12px; line-height: 16px; color: var(--tinta-3); }
+.sem-estado.mal { color: var(--dep); font-weight: 600; }
 .leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; line-height: 16px; color: var(--tinta-2); }
 .leyenda:empty { display: none; }
 .leyenda li { display: flex; align-items: center; gap: 6px; }
@@ -364,6 +427,9 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
 .muestra.e-previsto { background: repeating-linear-gradient(135deg, var(--dep-suave) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1.5px var(--dep-suave); }
 .muestra.e-sin-dato { width: 14px; height: 14px; background: #EFE8DA; color: var(--tinta-3); }
 .muestra.e-no-hecho { width: 14px; height: 14px; background: none; box-shadow: inset 0 0 0 1.5px var(--dep-suave); color: var(--tinta-3); }
+.muestra.e-regla { background: var(--uni-suave); }
+.muestra.e-elegido { position: relative; width: 14px; height: 14px; background: var(--uni); }
+.muestra.e-elegido::after { content: ''; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: #fff; }
 
 /* ───────── Lo que viene ───────── */
 
@@ -761,6 +827,64 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
 
 .compra-conectar { margin-top: 0; }
 .compra-frase { font-size: 14px; line-height: 19px; color: var(--tinta-2); }
+
+
+/* ───────── El selector: qué se hace en un hueco ───────── */
+
+/* En el móvil, una hoja que sube desde abajo; en pantallas anchas, un cuadro centrado. */
+.selector {
+  width: 100%; max-width: 100%; max-height: 88vh; margin: auto 0 0;
+  padding: 18px 16px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  border: 0; border-radius: 22px 22px 0 0;
+  background: var(--tarjeta); color: var(--tinta);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.selector[open] { display: flex; flex-direction: column; gap: 14px; }
+.selector::backdrop { background: rgba(31, 27, 22, .5); }
+.sel-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.sel-cab h2 { font-size: 20px; line-height: 24px; }
+.sel-ahora { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--tinta-3); overflow-wrap: anywhere; }
+.sel-cerrar {
+  flex: none; width: 38px; height: 38px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+  background: var(--crema); color: var(--tinta-2); font: 700 22px/1 var(--f-texto); cursor: pointer;
+}
+.sel-grupo { display: flex; flex-direction: column; gap: 4px; }
+.sel-grupo h3, .sel-otra label {
+  font: 700 11px/14px var(--f-texto); letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-3);
+}
+.sel-grupo ul { display: flex; flex-direction: column; gap: 2px; }
+.sel-op {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0; padding: 6px 10px;
+  border: 0; border-radius: 12px; background: none; color: var(--tinta);
+  font: 600 15px/20px var(--f-texto); text-align: left; cursor: pointer;
+}
+.sel-op[aria-current] { background: var(--crema); }
+.sel-punto { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--f); }
+.sel-nombre { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sel-nota { flex: none; display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 500; color: var(--tinta-3); }
+.sel-otra { display: flex; flex-direction: column; gap: 6px; }
+.sel-linea { display: flex; gap: 8px; min-width: 0; }
+.sel-linea input {
+  flex: 1 1 8em; min-width: 0; height: 46px; padding: 0 12px;
+  border: 1.5px solid var(--borde-libre); border-radius: 12px;
+  background: #fff; color: var(--tinta);
+  font: 400 16px/20px var(--f-texto);   /* 16 px: con menos, iOS amplía la página al enfocar el campo */
+}
+.sel-linea input:focus { outline: 3px solid var(--uni); outline-offset: 1px; }
+.sel-linea .boton { align-self: auto; flex: none; padding: 0 16px; }
+.sel-pie { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid var(--linea); }
+.sel-accion {
+  min-height: 44px; margin: 0; padding: 6px 10px; border: 0; border-radius: 12px; background: none;
+  color: var(--tinta-2); font: 600 14px/19px var(--f-texto); text-align: left; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere;
+}
+.sel-op:focus-visible, .sel-accion:focus-visible, .sel-cerrar:focus-visible { outline: 3px solid var(--uni); outline-offset: -2px; }
+@media (hover: hover) {
+  .sel-op:hover, .sel-accion:hover { background: var(--crema); }
+}
+@media (min-width: 760px) {
+  .selector { width: 440px; max-height: 84vh; margin: auto; padding: 20px; border-radius: 22px; }
+}
 
 
 /* Solo en la página de pruebas (?api=local en este ordenador). */

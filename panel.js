@@ -21,6 +21,8 @@
   /* Dónde vive la lista de la compra, que la app y esta página leen y escriben al momento. */
   var REPO_VIVO = 'NGutierrez9/panel-vivo';
   var RUTA_VIVO = 'compra.json';
+  /* En ese mismo repositorio, lo que se ha puesto a mano en los huecos de la semana. */
+  var RUTA_PLAN = 'plan.json';
   /* GitHub. Solo para pruebas en este mismo ordenador, ?api=local manda las peticiones al
      servidor que sirve la página; en la página alojada no se puede cambiar. */
   var API = (function () {
@@ -40,7 +42,9 @@
   // Tipos de franja de la semana, en el orden de la leyenda.
   var TIPOS = { universidad: 'Universidad', deporte: 'Deporte', proyectos: 'Proyectos', diaADia: 'Día a día', trabajo: 'Trabajo', libre: 'Hueco libre' };
   var FRANJAS = [['manana', 'Mañana'], ['jornada', 'Jornada'], ['tarde', 'Tarde'], ['noche', 'Noche']];
-  var ESTADOS = { hecho: 'hecho', previsto: 'previsto', 'sin-dato': 'sin dato del reloj', 'no-hecho': 'no hecho' };
+  var ESTADOS = { hecho: 'hecho', previsto: 'previsto', 'sin-dato': 'sin dato del reloj', 'no-hecho': 'no hecho',
+    elegido: 'elegido por ti', regla: 'lo propone el panel' };
+  var FRANJAS_PLAN = { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' };
   var FUENTES = [['garmin', 'Garmin'], ['vault', 'Notas'], ['appListas', 'AppListas']];
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -226,12 +230,23 @@
 
   function pintarHoy(d) {
     var bloques = lista(obj(d.hoy).bloques).filter(esObj);
-    var noche = esObj(d.estaNoche) ? d.estaNoche : null;
+    var regla = esObj(d.estaNoche) ? d.estaNoche : null;
+    var iso = txt(obj(d.hoy).fecha).slice(0, 10), huecos = huecosPlan();
 
     // El hueco libre que desemboca en «Esta noche»: el que empieza a su hora o, si no, el último.
     var libres = bloques.filter(function (b) { return b.tipo === 'libre'; });
-    var hueco = (noche && libres.filter(function (b) { return b.desde === noche.desde; })[0]) ||
+    var hueco = (regla && libres.filter(function (b) { return b.desde === regla.desde; })[0]) ||
       libres[libres.length - 1] || null;
+
+    // Lo que se haya puesto a mano para esta noche manda sobre la regla, si la noche es un hueco suyo.
+    var deHoy = lista(obj(d.semana).dias).filter(function (x) { return esObj(x) && txt(x.fecha).slice(0, 10) === iso; })[0];
+    var celdaNoche = deHoy ? franja(deHoy.noche) : null, tocable = !!(hueco && celdaNoche && celdaNoche.hueco);
+    var mia = tocable ? huecos[iso + '/noche'] || null : null, noche = regla;
+    if (mia) {
+      noche = mia.frente === 'libre' ? null
+        : { desde: hueco.desde, hasta: hueco.hasta, frente: mia.frente, titulo: mia.titulo, motivo: 'Elegido por ti' };
+    }
+    var proponia = mia && regla && txt(regla.titulo) ? txt(regla.titulo) : '';
 
     var fijos = bloques.length - libres.length;
     poner('hoy-resumen', bloques.length
@@ -250,6 +265,15 @@
         h('span', { class: 'bloque-texto' }, txt(b.texto) || '—',
           nota ? h('span', { class: 'bloque-nota' }, ' · ' + nota) : null));
     });
+    // Lo puesto a mano en la mañana o la tarde de hoy, si son huecos suyos.
+    ['manana', 'tarde'].forEach(function (fr) {
+      var a = huecos[iso + '/' + fr], c = deHoy ? franja(deHoy[fr]) : null;
+      if (!a || a.frente === 'libre' || !c || !c.hueco) return;
+      filas.push(h('li', { class: 'bloque b-plan', 'data-frente': frente(a.frente) },
+        h('span', { class: 'bloque-hora' }, FRANJAS_PLAN[fr]),
+        h('span', { class: 'punto', 'aria-hidden': 'true' }),
+        h('span', { class: 'bloque-texto' }, a.titulo, h('span', { class: 'bloque-nota' }, ' · elegido por ti'))));
+    });
     var ul = poner('hoy-bloques', filas);
     if (ul) ul.hidden = !filas.length;
 
@@ -260,6 +284,10 @@
     var horario = (noche && rango(noche.desde, noche.hasta)) || (hueco && rango(hueco.desde, hueco.hasta)) || '';
     anadir(caja, h('div', { class: 'noche-cab' }, h('h3', null, 'Esta noche'),
       horario ? h('span', null, horario) : null));
+    // Con el plan conectado, la noche se cambia también desde aquí.
+    var cambiar = tocable && planUsable()
+      ? h('button', { type: 'button', class: 'noche-cambiar', id: 'noche-cambiar' }, noche || mia ? 'Cambiar' : 'Elegir') : null;
+    if (cambiar) cambiar.addEventListener('click', function () { abrirSelector(iso, 'noche', true); });
     if (noche) {
       caja.className = 'noche';
       caja.setAttribute('data-frente', frente(noche.frente));
@@ -270,19 +298,27 @@
       if (tbTexto) {
         anadir(caja, h('p', { class: 'noche-tambien' }, h('strong', null, 'Y también '), tbTexto,
           txt(tb.nota) ? h('span', null, ' · ' + txt(tb.nota)) : null));
+      } else if (proponia) {
+        anadir(caja, h('p', { class: 'noche-tambien' }, h('strong', null, 'El panel proponía '), proponia));
       }
       var motivo = txt(noche.motivo);
-      if (motivo || noche.origen === 'regla') {
+      if (motivo || noche.origen === 'regla' || cambiar) {
         anadir(caja, h('div', { class: 'noche-pie' },
           motivo ? h('p', { class: 'noche-motivo' }, motivo) : null,
           noche.origen === 'regla'
             ? h('span', { class: 'noche-origen', title: 'Elegido con una regla simple, sin inteligencia artificial' }, 'regla simple')
-            : null));
+            : null,
+          cambiar));
       }
     } else {
       caja.className = 'noche libre';
       caja.removeAttribute('data-frente');
       anadir(caja, h('p', { class: 'noche-titulo' }, hueco ? 'Noche libre' : 'Sin hueco esta noche'));
+      if (mia || cambiar) {
+        anadir(caja, h('div', { class: 'noche-pie' },
+          h('p', { class: 'noche-motivo' }, mia ? 'Elegido por ti' + (proponia ? ' · el panel proponía ' + proponia : '') : ''),
+          cambiar));
+      }
     }
   }
 
@@ -384,7 +420,9 @@
       texto: txt(x.texto) || (tipo === 'libre' ? 'libre' : '—'),
       detalle: txt(x.detalle),
       horas: rango(x.desde, x.hasta), horasCortas: rangoCorto(x.desde, x.hasta),
-      hecho: x.hecho, previsto: x.previsto === true, sinDato: x.sinDato === true
+      hecho: x.hecho, previsto: x.previsto === true, sinDato: x.sinDato === true,
+      // Franjas que se pueden repartir a mano, y las que ha rellenado la regla.
+      hueco: x.hueco === true || tipo === 'libre', regla: x.regla === true
     };
     c.clave = [c.tipo, c.texto, c.detalle, c.horas].join('|');
     return c;
@@ -393,28 +431,74 @@
   /* Estado de una franja. «hecho: false» solo cuenta como «no hecho» en días ya pasados. */
   function estadoDe(c, pasado) {
     if (c.tipo === 'libre') return 'libre';
+    if (c.elegido) return 'elegido';
     if (c.hecho === true) return 'hecho';
     if (c.sinDato) return 'sin-dato';
     if (c.previsto) return 'previsto';
     if (c.hecho === false && pasado) return 'no-hecho';
+    // Lo que la regla propone para una noche que todavía no es la de hoy.
+    if (c.regla && !c.deHoy) return 'regla';
     return 'normal';
   }
 
-  /* Una celda de la semana (sirve para la rejilla de PC y para la lista del móvil). */
-  function celda(c, cuando, nombreFranja, pasado, extra, estrecha) {
+  /* Una celda de la semana (sirve para la rejilla de PC y para la lista del móvil).
+     Con `alTocar`, la celda es un botón: un hueco que se puede cambiar. */
+  function celda(c, cuando, nombreFranja, pasado, extra, estrecha, alTocar) {
     var estado = estadoDe(c, pasado), dicho = ESTADOS[estado];
     var segundo = c.detalle || c.horas;
     var titulo = mayus(cuando) + ' · ' + nombreFranja.toLowerCase() + ': ' + c.texto +
       (segundo ? ' · ' + segundo : '') + (dicho ? ' (' + dicho + ')' : '');
-    return h('div', { class: 'celda t-' + c.tipo + ' e-' + estado + (pasado ? ' pasada' : '') + (extra ? ' ' + extra : ''), title: titulo },
+    var nodo = h(alTocar ? 'button' : 'div', {
+      type: alTocar ? 'button' : null,
+      class: 'celda t-' + c.tipo + ' e-' + estado + (pasado ? ' pasada' : '') + (extra ? ' ' + extra : '') + (alTocar ? ' tocable' : ''),
+      title: titulo + (alTocar ? ' · toca para cambiarlo' : '')
+    },
       oculto(mayus(cuando) + ', ' + nombreFranja.toLowerCase() + ': '),
       h('span', { class: 'c-texto' },
         estado === 'hecho' ? icono('check', 11) : null,
         estado === 'no-hecho' ? h('span', { class: 'c-marca', 'aria-hidden': 'true' }, '×') : null,
+        estado === 'libre' && alTocar ? h('span', { class: 'c-mas', 'aria-hidden': 'true' }, '+') : null,
         h('span', null, c.texto),
         estado === 'sin-dato' ? h('span', { class: 'c-marca', 'aria-hidden': 'true' }, '?') : null),
       segundo ? h('span', { class: 'c-detalle' }, !c.detalle && estrecha ? c.horasCortas : segundo) : null,
-      dicho ? oculto(', ' + dicho) : null);
+      dicho ? oculto(', ' + dicho) : null,
+      alTocar ? oculto('. Cambiar') : null);
+    if (alTocar) nodo.addEventListener('click', alTocar);
+    return nodo;
+  }
+
+  /* La franja tal como se enseña: si es un hueco suyo y ha puesto algo, eso; si no, lo que traen los datos. */
+  function conLoElegido(dia, fr, huecos) {
+    var c = dia[fr], a = dia.iso ? huecos[dia.iso + '/' + fr] : null;
+    // Una noche ya pasada no viene en los datos, pero lo que se planeó para ella sí se enseña.
+    var suyo = c ? c.hueco : fr === 'noche' && dia.pasado;
+    if (!a || !suyo) return c;
+    var libre = a.frente === 'libre';
+    return {
+      tipo: libre ? 'libre' : a.frente, texto: libre ? 'libre' : a.titulo,
+      detalle: c && c.deHoy ? c.detalle : '', horas: '', horasCortas: '', clave: '',
+      hueco: true, regla: false, elegido: true, deHoy: !!(c && c.deHoy), base: c
+    };
+  }
+
+  /* Los días de una semana listos para pintar, con lo puesto a mano ya en su sitio. */
+  function diasDe(crudos, hoy, huecos) {
+    return lista(crudos).filter(esObj).slice(0, 7).map(function (x, i) {
+      var f = fecha(x.fecha);
+      var dia = {
+        f: f, iso: f ? txt(x.fecha).slice(0, 10) : '',
+        letra: f ? LETRAS[f.dds] : LETRAS[i],
+        numero: f ? String(f.d) : '',
+        nombre: f ? DIAS[f.dds] + ' ' + f.d : 'día ' + (i + 1),
+        hoy: !!(f && hoy && f.n === hoy.n),
+        pasado: !!(f && hoy && f.n < hoy.n),
+        finde: !!f && f.dds >= 5,
+        manana: franja(x.manana), jornada: franja(x.jornada), tarde: franja(x.tarde), noche: franja(x.noche)
+      };
+      if (dia.noche && dia.hoy) dia.noche.deHoy = true;
+      ['manana', 'tarde', 'noche'].forEach(function (fr) { dia[fr] = conLoElegido(dia, fr, huecos); });
+      return dia;
+    });
   }
 
   /* Agrupa días consecutivos con la misma jornada: «L–J 8:00–17:00 · V 7:00–15:00». */
@@ -437,34 +521,17 @@
     return nodo;
   }
 
-  function pintarSemana(d, hoy) {
-    var dias = lista(obj(d.semana).dias).filter(esObj).slice(0, 7).map(function (x, i) {
-      var f = fecha(x.fecha);
-      return {
-        f: f,
-        letra: f ? LETRAS[f.dds] : LETRAS[i],
-        numero: f ? String(f.d) : '',
-        nombre: f ? DIAS[f.dds] + ' ' + f.d : 'día ' + (i + 1),
-        hoy: !!(f && hoy && f.n === hoy.n),
-        pasado: !!(f && hoy && f.n < hoy.n),
-        finde: !!f && f.dds >= 5,
-        manana: franja(x.manana), jornada: franja(x.jornada), tarde: franja(x.tarde), noche: franja(x.noche)
-      };
-    });
-
-    var rej = poner('sem-rejilla'), lst = poner('sem-lista'), trabajo = poner('sem-trabajo');
-    poner('sem-leyenda');
-    poner('sem-rango', dias.length ? rangoFechas(dias[0].f, dias[dias.length - 1].f) : '');
-    if (!rej || !lst) return;
-    if (!dias.length) {
-      rej.hidden = true;
-      if (trabajo) trabajo.hidden = true;
-      anadir(lst, h('li', { class: 'vacio' }, 'Sin datos de la semana'));
-      lst.classList.add('siempre');
-      return;
+  /* Pinta una semana en su rejilla (tableta y PC) y en su lista (móvil). Con `usable`,
+     los huecos de hoy en adelante son botones que abren el selector. */
+  function dibujarSemana(dias, rej, lst, usable) {
+    function pieza(dia, fr, rotulo, extra) {
+      var c = dia[fr], toca = usable && !dia.pasado && c.hueco ? function () { abrirSelector(dia.iso, fr); } : null;
+      var n = celda(c, dia.nombre, rotulo, dia.pasado, extra, false, toca);
+      if (toca) n.setAttribute('data-hueco', dia.iso + '/' + fr);
+      return n;
     }
-    rej.hidden = false;
-    lst.classList.remove('siempre');
+    rej.textContent = '';
+    lst.textContent = '';
 
     /* Rejilla (tableta y PC): columna 1 = rótulos; filas = cabecera + 4 franjas. */
     rej.style.setProperty('--dias', dias.length);
@@ -481,18 +548,22 @@
       anadir(rej, colocar(h('div', { class: 'sem-franja f-' + fr[0], 'aria-hidden': 'true' }, fr[1]), 1, r + 2));
     });
     dias.forEach(function (dia, i) {
-      var col = i + 2;
-      // Mañana y tarde libres sin jornada (fin de semana, festivo): un solo hueco de arriba abajo.
-      var corrido = !dia.jornada && dia.manana && dia.tarde && dia.manana.tipo === 'libre' && dia.tarde.tipo === 'libre';
-      if (corrido) {
-        anadir(rej, colocar(celda(dia.manana, dia.nombre, 'Mañana y tarde', dia.pasado), col, 2, 1, 3));
+      var col = i + 2, m = dia.manana, t = dia.tarde;
+      if (!dia.jornada && m && t) {
+        // Día sin jornada (fin de semana, festivo): mañana y tarde se reparten la columna. Si las
+        // dos están libres y no se pueden tocar, un solo hueco de arriba abajo.
+        var seTocan = usable && !dia.pasado;
+        if (m.tipo === 'libre' && t.tipo === 'libre' && !seTocan) {
+          anadir(rej, colocar(celda(m, dia.nombre, 'Mañana y tarde', dia.pasado), col, 2, 1, 3));
+        } else {
+          anadir(rej, colocar(h('div', { class: 'sem-doble' },
+            pieza(dia, 'manana', 'Mañana'), pieza(dia, 'tarde', 'Tarde')), col, 2, 1, 3));
+        }
       } else {
-        if (dia.manana) anadir(rej, colocar(celda(dia.manana, dia.nombre, 'Mañana', dia.pasado), col, 2));
-        if (dia.tarde) anadir(rej, colocar(celda(dia.tarde, dia.nombre, 'Tarde', dia.pasado), col, 4));
+        if (m) anadir(rej, colocar(pieza(dia, 'manana', 'Mañana'), col, 2));
+        if (t) anadir(rej, colocar(pieza(dia, 'tarde', 'Tarde'), col, 4));
       }
-      if (dia.noche) {
-        anadir(rej, colocar(celda(dia.noche, dia.nombre, 'Noche', dia.pasado, 'c-noche' + (dia.hoy ? ' es-hoy' : '')), col, 5));
-      }
+      if (dia.noche) anadir(rej, colocar(pieza(dia, 'noche', 'Noche', 'c-noche' + (dia.hoy ? ' es-hoy' : '')), col, 5));
     });
     // Jornada: los días seguidos con el mismo horario se funden en una sola pieza;
     // si no hay nada por la mañana, la jornada ocupa también esa fila.
@@ -511,10 +582,71 @@
         h('span', { class: 'sem-etq', 'aria-hidden': 'true' }, h('strong', null, dia.letra), ' ' + dia.numero),
         [['manana', 'Mañana'], ['tarde', 'Tarde'], ['noche', 'Noche']].map(function (fr) {
           return dia[fr[0]]
-            ? celda(dia[fr[0]], dia.nombre, fr[1], dia.pasado, fr[0] === 'noche' ? 'c-noche' : '')
+            ? pieza(dia, fr[0], fr[1], fr[0] === 'noche' ? 'c-noche' : '')
             : h('span', { class: 'celda vacia', 'aria-hidden': 'true' }, '—');
         })));
     });
+  }
+
+  var sigAbierta = null;   // si en esta visita se ha abierto o cerrado «Semana que viene»
+
+  /* La semana siguiente, plegada: abierta de entrada cuando a esta le queda poco (de viernes a domingo). */
+  function pintarSiguiente(sig, hoy, usable) {
+    var det = porId('sem-sig'), rej = porId('sem-rejilla-2'), lst = porId('sem-lista-2');
+    if (!det || !rej || !lst) return;
+    det.hidden = !sig.length;
+    if (!sig.length) return;
+    poner('sem-sig-rango', rangoFechas(sig[0].f, sig[sig.length - 1].f));
+    dibujarSemana(sig, rej, lst, usable);
+    var abierta = sigAbierta !== null ? sigAbierta : !!hoy && hoy.dds >= 4;
+    if (det.open !== abierta) det.open = abierta;
+    if (!det.getAttribute('data-oye')) {
+      det.setAttribute('data-oye', '1');
+      det.addEventListener('toggle', function () { sigAbierta = det.open; });
+    }
+  }
+
+  /* Debajo de la semana: cómo se usa o, si algo va mal al guardar, qué pasa. */
+  function pintarEstadoPlan(usable) {
+    var p = porId('sem-estado');
+    if (!p) return;
+    var n = plan.cola.length, texto = '', mal = false;
+    if (plan.activa && leer(CLAVE_VIVO)) {
+      mal = plan.estado === 'version' || plan.estado === 'ilegible' || plan.estado === 'clave';
+      if (plan.estado === 'version') texto = 'El plan usa un formato más nuevo que esta página: recárgala. Mientras, no se guarda nada.';
+      else if (plan.estado === 'ilegible') texto = 'El fichero del plan no se entiende. No se guarda nada hasta que se arregle.';
+      else if (plan.estado === 'clave') texto = 'GitHub no deja leer el plan con la clave de la compra.';
+      else if (plan.estado === 'sinConexion') texto = 'Sin conexión' + (n ? ' · ' + n + plural(n, ' cambio', ' cambios') + ' del plan por subir' : ' · se ve el último plan guardado');
+      else if (n) texto = 'Guardando…';
+      else if (usable) texto = 'Toca un hueco para decidir qué haces en él.';
+    }
+    p.textContent = texto;
+    p.hidden = !texto;
+    p.classList.toggle('mal', mal);
+  }
+
+  function pintarSemana(d, hoy) {
+    var sem = obj(d.semana), huecos = huecosPlan(), usable = planUsable();
+    var dias = diasDe(sem.dias, hoy, huecos), sig = diasDe(sem.siguiente, hoy, huecos);
+
+    var rej = porId('sem-rejilla'), lst = porId('sem-lista'), trabajo = poner('sem-trabajo');
+    poner('sem-leyenda');
+    poner('sem-rango', dias.length ? rangoFechas(dias[0].f, dias[dias.length - 1].f) : '');
+    pintarSiguiente(dias.length ? sig : [], hoy, usable);
+    pintarEstadoPlan(usable);
+    if (!rej || !lst) return;
+    if (!dias.length) {
+      rej.textContent = '';
+      lst.textContent = '';
+      rej.hidden = true;
+      if (trabajo) trabajo.hidden = true;
+      anadir(lst, h('li', { class: 'vacio' }, 'Sin datos de la semana'));
+      lst.classList.add('siempre');
+      return;
+    }
+    rej.hidden = false;
+    lst.classList.remove('siempre');
+    dibujarSemana(dias, rej, lst, usable);
 
     // El trabajo, en móvil, como una línea al pie.
     var tr = tramos(dias);
@@ -530,9 +662,9 @@
       }
     }
 
-    // Leyenda: solo los colores y marcas que aparecen esta semana.
+    // Leyenda: solo los colores y marcas que aparecen en lo que se ve.
     var tipos = {}, estados = {};
-    dias.forEach(function (dia) {
+    dias.concat(sig).forEach(function (dia) {
       FRANJAS.forEach(function (fr) {
         var c = dia[fr[0]];
         if (!c) return;
@@ -548,6 +680,8 @@
     if (estados.previsto) ley.push(h('li', null, h('span', { class: 'muestra e-previsto', 'aria-hidden': 'true' }), 'previsto'));
     if (estados['sin-dato']) ley.push(h('li', null, h('span', { class: 'muestra e-sin-dato', 'aria-hidden': 'true' }, '?'), 'sin dato del reloj'));
     if (estados['no-hecho']) ley.push(h('li', null, h('span', { class: 'muestra e-no-hecho', 'aria-hidden': 'true' }, '×'), 'no hecho'));
+    if (estados.regla) ley.push(h('li', null, h('span', { class: 'muestra e-regla', 'aria-hidden': 'true' }), 'lo propone el panel'));
+    if (estados.elegido) ley.push(h('li', null, h('span', { class: 'muestra e-elegido', 'aria-hidden': 'true' }), 'elegido por ti'));
     poner('sem-leyenda', ley);
   }
 
@@ -1108,7 +1242,8 @@
   }
 
   function olvidar() {
-    var sinSubir = compra.cola.length ? '\n\nOjo: hay ' + compra.cola.length + plural(compra.cola.length, ' cambio', ' cambios') + ' de la compra sin subir, que se perderán.' : '';
+    var n = compra.cola.length + plan.cola.length;
+    var sinSubir = n ? '\n\nOjo: hay ' + n + plural(n, ' cambio', ' cambios') + ' sin subir, que se perderán.' : '';
     if (!window.confirm('¿Olvidar las claves de este dispositivo?\n\nPara volver a ver el panel aquí tendrás que pegarlas otra vez.' + sinSubir)) return;
     borrar(CLAVE);
     borrar(COPIA);
@@ -1137,13 +1272,17 @@
     function ronda() {
       if (document.visibilityState !== 'visible' || porId('conexion')) return;
       if (Date.now() - ultimaPeticion > CADUCA_MS) cargarGitHub();
-      if (compra.estado !== 'sinClave' && compra.estado !== 'clave') sincronizarCompra();
+      if (compra.estado !== 'sinClave' && compra.estado !== 'clave') {
+        sincronizarCompra();
+        sincronizarPlan();
+      }
     }
     document.addEventListener('visibilitychange', ronda);
     window.addEventListener('online', ronda);
     window.setInterval(ronda, CADA_MS);
 
     iniciarCompra();
+    iniciarPlan();
     cargarGitHub();
   }
 
@@ -1237,33 +1376,38 @@
   }
 
   /*
-   * Lee el fichero. Nunca rechaza; resuelve con una de estas formas:
+   * Lee un fichero del repositorio en vivo. Nunca rechaza; resuelve con una de estas formas:
    *   { igual: true }              no ha cambiado desde `etiqueta`
    *   { doc, sha, etiqueta }       el fichero y su versión
+   *   { falta: true }              el fichero todavía no existe (solo con `puedeFaltar`)
    *   { fallo: 'clave' | 'temporal' | 'version' | 'ilegible' }
+   * `valida(doc)` dice si es un fichero que esta página sabe leer: 'ok', 'version' o 'ilegible'.
    */
-  function leerCompra(clave, etiqueta) {
+  function leerVivo(ruta, clave, etiqueta, valida, puedeFaltar) {
     var cab = cabecerasVivo(clave);
     if (etiqueta) cab['If-None-Match'] = etiqueta;
-    return fetch(API + '/repos/' + REPO_VIVO + '/contents/' + RUTA_VIVO, { cache: 'no-store', headers: cab }).then(function (r) {
+    return fetch(API + '/repos/' + REPO_VIVO + '/contents/' + ruta, { cache: 'no-store', headers: cab }).then(function (r) {
       if (r.status === 304) return { igual: true };
+      if (r.status === 404 && puedeFaltar) return { falta: true };
       if (r.status !== 200) return { fallo: tipoFallo(r) };
       return r.json().then(function (j) {
         var doc;
         try { doc = JSON.parse(deBase64(j.content)); } catch (e) { return { fallo: 'ilegible' }; }
-        var v = validez(doc);
+        var v = valida(doc);
         return v === 'ok' && txt(j.sha) ? { doc: doc, sha: txt(j.sha), etiqueta: r.headers.get('ETag') } : { fallo: v === 'ok' ? 'ilegible' : v };
       });
     }).catch(function () { return { fallo: 'temporal' }; });
   }
+  function leerCompra(clave, etiqueta) { return leerVivo(RUTA_VIVO, clave, etiqueta, validez); }
 
-  /* Escribe el fichero diciendo qué versión se leyó. Resuelve con { sha } o { fallo: 'choque' | 'clave' | 'temporal' }. */
-  function escribirCompra(clave, doc, sha) {
-    var cab = cabecerasVivo(clave);
+  /* Escribe un fichero diciendo qué versión se leyó (sin `sha`, lo crea). Resuelve con { sha } o
+     { fallo: 'choque' | 'clave' | 'temporal' }. */
+  function escribirVivo(ruta, clave, doc, sha, mensaje) {
+    var cab = cabecerasVivo(clave), cuerpo = { message: mensaje, content: aBase64(JSON.stringify(ordenado(doc), null, 1) + '\n') };
     cab['Content-Type'] = 'application/json';
-    return fetch(API + '/repos/' + REPO_VIVO + '/contents/' + RUTA_VIVO, {
-      method: 'PUT', cache: 'no-store', headers: cab,
-      body: JSON.stringify({ message: 'Compra: cambio desde el panel', content: aBase64(JSON.stringify(ordenado(doc), null, 1) + '\n'), sha: sha })
+    if (sha) cuerpo.sha = sha;
+    return fetch(API + '/repos/' + REPO_VIVO + '/contents/' + ruta, {
+      method: 'PUT', cache: 'no-store', headers: cab, body: JSON.stringify(cuerpo)
     }).then(function (r) {
       if (r.status === 200 || r.status === 201) {
         return r.json().then(function (j) {
@@ -1275,6 +1419,7 @@
       return { fallo: r.status === 409 || r.status === 422 ? 'choque' : tipoFallo(r) };
     }).catch(function () { return { fallo: 'temporal' }; });
   }
+  function escribirCompra(clave, doc, sha) { return escribirVivo(RUTA_VIVO, clave, doc, sha, 'Compra: cambio desde el panel'); }
 
   /* ·· Los cambios ·· */
 
@@ -1532,6 +1677,7 @@
         guardar(COPIA_VIVO, JSON.stringify(r.doc));
         repintarCompra();
         sincronizarCompra();   // por si quedaban cambios sin subir de antes
+        sincronizarPlan();     // el plan de los huecos va con la misma clave
       });
     });
     return form;
@@ -1642,6 +1788,323 @@
     compra.cara = '';
     compra.firma = '';
     compra.mensaje = '';
+    olvidarPlan();
+  }
+
+  /* ── El plan de los huecos, en vivo ──
+   *
+   * Lo que se pone a mano en un hueco de la semana vive en otro fichero del repositorio de la
+   * compra (RUTA_PLAN) y se lee y se escribe con su misma clave y del mismo modo: una cola de
+   * cambios, leer, aplicar y escribir diciendo qué versión se leyó.
+   *
+   * El fichero: { version: 1, huecos: { 'AAAA-MM-DD/franja': { titulo, frente, modificado } } },
+   * con franja = manana | tarde | noche. Reglas: nada se borra, se marca «borrado»; en cada hueco
+   * gana el cambio más reciente; lo que esta página no entiende se conserva; un fichero de una
+   * versión más nueva no se toca. `frente: 'libre'` deja libre un hueco que la regla había rellenado.
+   */
+
+  var COPIA_PLAN = 'panel.copiaPlan';   // localStorage: el último plan leído, por si falla la red
+  var COLA_PLAN = 'panel.colaPlan';     // localStorage: cambios hechos aquí que aún no han subido
+  var plan = {
+    activa: false,        // solo en la página alojada
+    doc: null, sha: null, etiqueta: null, previa: null,
+    cola: [],
+    estado: 'cargando',   // 'cargando' | 'alDia' | 'sinConexion' | 'clave' | 'version' | 'ilegible'
+    ocupada: false, otraVez: false, firma: ''
+  };
+
+  function planVacio() { return { version: 1, huecos: {} }; }
+  function validezPlan(doc) {
+    if (!esObj(doc) || typeof doc.version !== 'number') return 'ilegible';
+    if (doc.version > 1) return 'version';
+    return esObj(doc.huecos) ? 'ok' : 'ilegible';
+  }
+
+  /*
+   * Aplica al plan un cambio de la cola (lo modifica). Devuelve false si ya no procede.
+   *   { hueco, titulo, frente, cuando }    poner algo en el hueco
+   *   { hueco, quitar: true, cuando }      quitar lo puesto
+   */
+  function aplicarPlan(doc, c) {
+    if (typeof c.hueco !== 'string' || !/^\d{4}-\d{2}-\d{2}\/(manana|tarde|noche)$/.test(c.hueco) || !ms(c.cuando)) return false;
+    var a = doc.huecos[c.hueco], habia = esObj(a);
+    // En cada hueco gana el cambio más reciente.
+    if (habia && ms(a.modificado) >= ms(c.cuando)) return false;
+    if (c.quitar === true) {
+      if (!habia || a.borrado === true) return false;
+      a.borrado = true;
+      a.modificado = c.cuando;
+      return true;
+    }
+    var libre = c.frente === 'libre', titulo = libre ? '' : txt(c.titulo);
+    if (!libre && (!titulo || typeof c.frente !== 'string')) return false;
+    doc.huecos[c.hueco] = { titulo: titulo, frente: c.frente, modificado: c.cuando };
+    return true;
+  }
+
+  /* El plan tal como se enseña: lo último leído con los cambios de la cola ya puestos. */
+  function vistaPlan() {
+    var v = copiaDe(plan.doc || planVacio());
+    plan.cola.forEach(function (c) { aplicarPlan(v, c); });
+    return v;
+  }
+
+  /* Lo puesto a mano, hueco a hueco: { 'AAAA-MM-DD/franja': { titulo, frente, modificado } }. */
+  function huecosPlan() {
+    var out = {};
+    if (!plan.activa) return out;
+    var v = vistaPlan().huecos;
+    Object.keys(v).forEach(function (k) {
+      var a = v[k];
+      if (!esObj(a) || a.borrado === true) return;
+      var libre = a.frente === 'libre', titulo = txt(a.titulo).slice(0, 80);
+      if (!libre && !titulo) return;
+      out[k] = { titulo: titulo, frente: libre ? 'libre' : tiene(FRENTES, a.frente) ? a.frente : 'otro', modificado: txt(a.modificado) };
+    });
+    return out;
+  }
+
+  /* ¿Se pueden tocar los huecos? Hace falta la clave de la compra y un fichero que se entienda. */
+  function planUsable() {
+    return plan.activa && !!leer(CLAVE_VIVO) && typeof window.HTMLDialogElement === 'function' &&
+      plan.estado !== 'version' && plan.estado !== 'ilegible' && plan.estado !== 'clave';
+  }
+
+  function guardarColaPlan() { guardar(COLA_PLAN, JSON.stringify(plan.cola)); }
+
+  /* Un cambio hecho aquí: se ve al instante y sube en cuanto se pueda. */
+  function cambiarPlan(c) {
+    plan.cola.push(c);
+    guardarColaPlan();
+    repintarPlan();
+    sincronizarPlan();
+  }
+
+  /* Trae lo que haya en GitHub y sube la cola. Nunca rechaza. */
+  function sincronizarPlan() {
+    var clave = leer(CLAVE_VIVO);
+    if (!plan.activa || !clave) return Promise.resolve();
+    if (plan.ocupada) { plan.otraVez = true; return Promise.resolve(); }
+    plan.ocupada = true;
+    return pasadaPlan(clave, 4).then(function (estado) {
+      plan.ocupada = false;
+      if (leer(CLAVE_VIVO) !== clave) return;   // entretanto se ha olvidado o cambiado la clave
+      plan.estado = estado;
+      repintarPlan();
+      if (plan.otraVez) { plan.otraVez = false; return sincronizarPlan(); }
+    });
+  }
+
+  /* Leer, aplicar la cola y escribir; si hay choque, otra vez. Resuelve con el estado en que queda el plan. */
+  function pasadaPlan(clave, intentos) {
+    return leerVivo(RUTA_PLAN, clave, plan.etiqueta, validezPlan, true).then(function (r) {
+      if (r.fallo) return r.fallo === 'temporal' ? 'sinConexion' : r.fallo;
+      // Justo después de escribir, GitHub puede servir todavía lo anterior (o decir que el fichero
+      // recién creado no existe): no se le hace caso.
+      var atrasada = r.doc && plan.previa && r.sha === plan.previa.sha && Date.now() < plan.previa.hasta;
+      if (r.falta && !plan.sha) {
+        plan.doc = planVacio();
+      } else if (r.doc && !atrasada) {
+        plan.doc = r.doc;
+        plan.sha = r.sha;
+        plan.etiqueta = r.etiqueta;
+        guardar(COPIA_PLAN, JSON.stringify(r.doc));
+      }
+      if (!plan.doc) return 'sinConexion';
+      if (!plan.cola.length) return 'alDia';
+
+      var n = plan.cola.length, nuevo = copiaDe(plan.doc), cambia = false, leido = plan.sha;
+      plan.cola.forEach(function (c) { if (aplicarPlan(nuevo, c)) cambia = true; });
+      function hecho() {
+        plan.cola = plan.cola.slice(n);   // mientras subía se ha podido apuntar algo más
+        guardarColaPlan();
+        return plan.cola.length && intentos > 1 ? pasadaPlan(clave, intentos - 1) : 'alDia';
+      }
+      if (!cambia) return hecho();
+      return escribirVivo(RUTA_PLAN, clave, nuevo, leido, 'Plan: cambio desde el panel').then(function (w) {
+        if (w.sha) {
+          plan.previa = leido ? { sha: leido, hasta: Date.now() + 30000 } : null;
+          plan.doc = nuevo;
+          plan.sha = w.sha;
+          plan.etiqueta = null;
+          guardar(COPIA_PLAN, JSON.stringify(nuevo));
+          return hecho();
+        }
+        if (w.fallo === 'choque') {
+          plan.etiqueta = null;   // hay que leer de nuevo sí o sí
+          return intentos > 1 ? pasadaPlan(clave, intentos - 1) : 'sinConexion';
+        }
+        return w.fallo === 'temporal' ? 'sinConexion' : w.fallo;
+      });
+    });
+  }
+
+  /* El plan ha cambiado: se repintan los dos sitios donde sale. Sin cambios, no se toca nada. */
+  function repintarPlan() {
+    if (!pintado) return;
+    var firma = JSON.stringify([huecosPlan(), planUsable(), plan.estado, plan.cola.length]);
+    if (firma === plan.firma) return;
+    plan.firma = firma;
+    // Al repintar se rehacen los botones: el foco vuelve al mismo hueco.
+    var foco = document.activeElement, marca = '';
+    if (foco && foco.getAttribute) marca = foco.id === 'noche-cambiar' ? foco.id : foco.getAttribute('data-hueco') || '';
+    pintarHoy(pintado);
+    pintarSemana(pintado, fecha(obj(pintado.hoy).fecha));
+    if (marca) enfocarHueco(marca);
+  }
+
+  /* Pone el foco en el botón de un hueco («AAAA-MM-DD/franja») o en «Cambiar» de esta noche. */
+  function enfocarHueco(marca) {
+    var donde = marca === 'noche-cambiar' ? [porId('noche-cambiar')]
+      : Array.prototype.slice.call(document.querySelectorAll('[data-hueco="' + marca + '"]'));
+    var b = donde.filter(function (n) { return n && n.offsetParent !== null; })[0];
+    if (b) b.focus({ preventScroll: true });
+  }
+
+  function iniciarPlan() {
+    plan.activa = true;
+    try { var cola = JSON.parse(leer(COLA_PLAN)); if (Array.isArray(cola)) plan.cola = cola.filter(esObj); } catch (e) { /* cola ilegible: se empieza sin ella */ }
+    try { var doc = JSON.parse(leer(COPIA_PLAN)); if (validezPlan(doc) === 'ok') plan.doc = doc; } catch (e) { /* sin copia */ }
+    sincronizarPlan();
+  }
+
+  /* Deja el plan como si este dispositivo nunca se hubiera conectado. */
+  function olvidarPlan() {
+    borrar(COPIA_PLAN);
+    borrar(COLA_PLAN);
+    plan.doc = null;
+    plan.sha = null;
+    plan.etiqueta = null;
+    plan.previa = null;
+    plan.cola = [];
+    plan.estado = 'cargando';
+    plan.firma = '';
+    if (selector && selector.open) selector.close();
+  }
+
+  /* ·· El selector: qué se hace en un hueco ·· */
+
+  var selector = null;      // el <dialog>; se crea la primera vez que hace falta
+  var selVuelve = '';       // a qué botón vuelve el foco al cerrar
+
+  function sinTocar(n) {
+    n = num(n);
+    return n === null ? '' : n === 0 ? 'tocado hoy' : n + plural(n, ' día', ' días') + ' sin tocar';
+  }
+
+  /* Lo que se puede poner en un hueco, por grupos, con lo que hay ahora en el panel. */
+  function opcionesPlan(d) {
+    var fr = obj(d.frentes), uni = obj(fr.universidad), grupos = [], estudio = [];
+    lista(obj(uni.asignaturas).items).filter(esObj).forEach(function (a) {
+      var n = num(a.enDias), nombre = txt(a.nombre);
+      if (!nombre || (n !== null && n < 0)) return;   // lo ya examinado no se ofrece
+      estudio.push({ titulo: nombre, frente: 'universidad', orden: n === null ? 1e6 : n,
+        nota: n === null ? '' : n <= 31 ? 'examen ' + enDias(n) : 'examen en ' + Math.round(n / 7) + ' semanas' });
+    });
+    // Lo principal va detrás de los exámenes que ya están cerca y delante de los demás.
+    var pr = obj(uni.principal);
+    if (txt(pr.nombre)) estudio.push({ titulo: txt(pr.nombre), frente: 'universidad', orden: 30.5, nota: sinTocar(pr.diasSinTocar) });
+    estudio.sort(function (a, b) { return a.orden - b.orden; });
+    if (estudio.length) grupos.push({ nombre: 'Estudio', items: estudio });
+
+    var proyectos = lista(obj(fr.proyectos).items).filter(function (x) { return esObj(x) && txt(x.nombre); }).map(function (x) {
+      return { titulo: txt(x.nombre), frente: 'proyectos', nota: sinTocar(x.diasSinTocar) };
+    });
+    if (proyectos.length) grupos.push({ nombre: 'Proyectos', items: proyectos });
+
+    var falta = faltaCompra();
+    if (falta) {
+      grupos.push({ nombre: 'Día a día', items: [{ titulo: 'Ir a comprar', frente: 'diaADia',
+        nota: falta.nombres.length ? falta.nombres.length + ' por comprar' : '' }] });
+    }
+    return grupos;
+  }
+
+  /* El día `iso` tal como está pintado (de esta semana o de la siguiente), o null. */
+  function diaDelPlan(iso) {
+    if (!pintado) return null;
+    var sem = obj(pintado.semana), hoy = fecha(obj(pintado.hoy).fecha), huecos = huecosPlan();
+    return diasDe(sem.dias, hoy, huecos).concat(diasDe(sem.siguiente, hoy, huecos))
+      .filter(function (dia) { return dia.iso === iso; })[0] || null;
+  }
+
+  /* Al cerrar, el foco vuelve al hueco que se tocó (que se ha vuelto a pintar) o al botón «Cambiar». */
+  function alCerrarSelector() { enfocarHueco(selVuelve); }
+
+  /* Abre el selector para el hueco de `iso` (AAAA-MM-DD) y la franja `fr`. */
+  function abrirSelector(iso, fr, desdeHoy) {
+    var dia = diaDelPlan(iso), c = dia && dia[fr];
+    if (!c || !c.hueco || dia.pasado || !planUsable()) return;
+    if (!selector) {
+      selector = h('dialog', { class: 'selector', 'aria-labelledby': 'sel-titulo' });
+      document.body.appendChild(selector);
+      // Tocar fuera de la hoja la cierra.
+      selector.addEventListener('click', function (ev) { if (ev.target === selector) selector.close(); });
+      selector.addEventListener('close', alCerrarSelector);
+    }
+    var clave = iso + '/' + fr, actual = huecosPlan()[clave] || null;
+    var base = c.elegido ? c.base : c;   // lo que habría sin lo puesto a mano
+    var propuesto = base && base.tipo !== 'libre' ? base.texto : '';
+    selVuelve = desdeHoy ? 'noche-cambiar' : clave;
+
+    function elegir(titulo, cual) {
+      cambiarPlan({ hueco: clave, titulo: titulo, frente: cual, cuando: sello(actual && actual.modificado) });
+      selector.close();
+    }
+    function opcion(o) {
+      var puesta = !!actual && actual.frente === o.frente && actual.titulo === o.titulo;
+      var b = h('button', { type: 'button', class: 'sel-op', 'data-frente': o.frente, 'aria-current': puesta ? 'true' : null },
+        h('span', { class: 'sel-punto', 'aria-hidden': 'true' }),
+        h('span', { class: 'sel-nombre' }, o.titulo),
+        puesta ? h('span', { class: 'sel-nota' }, icono('check', 13), oculto('elegido')) : o.nota ? h('span', { class: 'sel-nota' }, o.nota) : null);
+      b.addEventListener('click', function () { elegir(o.titulo, o.frente); });
+      return h('li', null, b);
+    }
+
+    var ahora = c.tipo === 'libre' ? (c.elegido ? 'libre, porque lo dejaste así' : 'hueco libre')
+      : c.texto + (c.elegido ? ' · elegido por ti' : c.regla ? ' · lo propone el panel' : c.detalle ? ' · ' + c.detalle : '');
+    var cerrar = h('button', { type: 'button', class: 'sel-cerrar', 'aria-label': 'Cerrar' }, '×');
+    cerrar.addEventListener('click', function () { selector.close(); });
+
+    // Como los otros formularios de la página: sin «name» ni «action».
+    var campo = h('input', { id: 'sel-campo', type: 'text', maxlength: 60, autocomplete: 'off', enterkeyhint: 'done',
+      placeholder: 'Devolver un paquete', 'aria-describedby': 'sel-error' });
+    var error = h('p', { class: 'conectar-error', id: 'sel-error', role: 'alert' });
+    var form = h('form', { class: 'sel-otra' }, h('label', { for: 'sel-campo' }, 'Otra cosa'),
+      h('div', { class: 'sel-linea' }, campo, h('button', { type: 'submit', class: 'boton' }, 'Poner')), error);
+    campo.addEventListener('input', function () { error.textContent = ''; });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var texto = campo.value.trim().replace(/\s+/g, ' ').slice(0, 60);
+      if (!texto) { error.textContent = 'Escribe primero qué vas a hacer.'; campo.focus(); return; }
+      elegir(texto, 'diaADia');
+    });
+
+    var pie = [];
+    if (base && base.regla && !(actual && actual.frente === 'libre')) {
+      pie.push(boton('Dejar el hueco libre', 'sel-accion', function () { elegir('', 'libre'); }));
+    }
+    if (actual) {
+      pie.push(boton(propuesto ? 'Quitar lo que puse: vuelve «' + propuesto + '»' : 'Quitar lo que puse: vuelve a quedar libre', 'sel-accion', function () {
+        cambiarPlan({ hueco: clave, quitar: true, cuando: sello(actual.modificado) });
+        selector.close();
+      }));
+    }
+
+    selector.textContent = '';
+    anadir(selector, [
+      h('div', { class: 'sel-cab' },
+        h('div', null, h('h2', { id: 'sel-titulo' }, mayus(dia.nombre) + ' · ' + FRANJAS_PLAN[fr].toLowerCase()),
+          h('p', { class: 'sel-ahora' }, 'Ahora: ' + ahora)),
+        cerrar),
+      opcionesPlan(pintado).map(function (g) {
+        return h('section', { class: 'sel-grupo' }, h('h3', null, g.nombre), h('ul', null, g.items.map(opcion)));
+      }),
+      form,
+      pie.length ? h('div', { class: 'sel-pie' }, pie) : null
+    ]);
+    selector.showModal();
+    selector.scrollTop = 0;
   }
 
   /* ── Arranque ── */

@@ -265,6 +265,12 @@
       caja.setAttribute('data-frente', frente(noche.frente));
       var titulo = [txt(noche.titulo), txt(noche.detalle)].filter(Boolean).join(' — ') || '—';
       anadir(caja, h('p', { class: 'noche-titulo' }, titulo));
+      // Lo segundo en importancia, para no perderlo de vista.
+      var tb = obj(noche.tambien), tbTexto = [txt(tb.titulo), txt(tb.detalle)].filter(Boolean).join(' — ');
+      if (tbTexto) {
+        anadir(caja, h('p', { class: 'noche-tambien' }, h('strong', null, 'Y también '), tbTexto,
+          txt(tb.nota) ? h('span', null, ' · ' + txt(tb.nota)) : null));
+      }
       var motivo = txt(noche.motivo);
       if (motivo || noche.origen === 'regla') {
         anadir(caja, h('div', { class: 'noche-pie' },

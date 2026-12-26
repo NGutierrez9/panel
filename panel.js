@@ -12,7 +12,7 @@
  *   (nunca innerHTML): los textos salen de notas personales.
  * - Cualquier campo puede faltar: se pinta «—» o el estado «sin conectar».
  */
-(function () {
+(function programaDelPanel() {
   'use strict';
 
   /* De dónde lee los datos la página alojada: repositorio privado y fichero dentro de él. */
@@ -1311,6 +1311,7 @@
     iniciarCompra();
     iniciarPlan();
     cargarGitHub();
+    iniciarVersion();
   }
 
   /* ── Compra en vivo ──
@@ -2230,6 +2231,227 @@
     ]);
     selector.showModal();
     selector.scrollTop = 0;
+  }
+
+  /* ── Versión nueva ──
+   *
+   * Una página que se queda abierta sigue con el programa con el que se abrió: refresca sus
+   * datos, no su código. Por eso mira de vez en cuando si lo publicado ha cambiado y, si es
+   * así, se recarga sola en un momento en que no moleste.
+   *
+   * - No hay número de versión que mantener: se compara lo publicado con lo que está en
+   *   marcha. Del programa se sabe seguro (es su propio texto); de la página y de los
+   *   estilos se toma la copia que guarda el navegador, que es la que usó al abrir.
+   * - Un cambio solo cuenta si se ve dos veces seguidas (una publicación a medias no vale).
+   * - No se recarga con algo a medio escribir, con el selector abierto, con cambios por
+   *   subir ni mientras se está usando la página.
+   * - Si tras recargar el navegador sigue con el programa de antes (se lo ha guardado), no
+   *   se entra en bucle: se reintenta una vez más pasado un rato y, si no, se avisa en el pie.
+   */
+
+  var FUENTE = programaDelPanel.toString();   // el texto de este programa, tal como está en marcha
+  var RECARGA = 'panel.recarga';              // sessionStorage: por qué versión se recargó, cuándo y dónde estaba la vista
+  var MIRAR_MS = 10 * 60 * 1000;              // con la página a la vista (o al volver a ella), cada cuánto se mira si hay versión nueva
+  var CONFIRMAR_MS = 4 * 1000;                // un cambio se vuelve a mirar antes de creérselo
+  var QUIETO_MS = 30 * 1000;                  // tanto tiempo sin tocar la página: se puede recargar a la vista
+  var RECIEN_MS = 8 * 1000;                   // recién vuelto a la página y sin tocarla aún: también
+  var REINTENTO_MS = 15 * 60 * 1000;          // por la misma versión no se vuelve a recargar antes de este tiempo
+  /* Solo en la página de pruebas: ?prisa=1 acorta las esperas para poder verlo en segundos. */
+  if (API !== 'https://api.github.com' && new URLSearchParams(window.location.search).get('prisa')) {
+    MIRAR_MS = 3000; CONFIRMAR_MS = 1000; QUIETO_MS = 3000; RECIEN_MS = 1500; REINTENTO_MS = 12000;
+  }
+
+  var version = {
+    base: null,        // la página, el programa y los estilos tal como los tenía el navegador al abrir
+    vista: '',         // huella de lo publicado, si se ha visto distinto una vez
+    pendiente: '',     // la misma huella, cuando ya se ha visto dos veces: toca recargar
+    mirando: false,
+    mirado: 0,         // cuándo se miró por última vez
+    visible: Date.now(),   // cuándo se puso la página a la vista por última vez
+    tocada: 0,         // cuándo se tocó, se tecleó o se movió la página por última vez
+    gesto: 0,          // lo mismo, sin contar los movimientos que hace la propia página
+    recien: null,      // si esta carga viene de una recarga automática: su nota
+    aviso: ''          // qué dice ahora el pie: '', 'espera', 'atasco' o 'hecho'
+  };
+
+  function leerRecarga() {
+    try {
+      var o = JSON.parse(window.sessionStorage.getItem(RECARGA));
+      return esObj(o) && typeof o.id === 'string' ? o : null;
+    } catch (e) { return null; }
+  }
+  function guardarRecarga(o) {
+    try { window.sessionStorage.setItem(RECARGA, JSON.stringify(o)); return true; } catch (e) { return false; }
+  }
+
+  /* Un número corto que cambia si cambia el texto. Solo para reconocer una versión ya vista. */
+  function huella(texto) {
+    var n = 2166136261;
+    for (var i = 0; i < texto.length; i++) { n ^= texto.charCodeAt(i); n = Math.imul(n, 16777619); }
+    return texto.length + '-' + (n >>> 0).toString(16);
+  }
+
+  /* Los tres ficheros de la página, en este orden: la página, el programa y los estilos.
+     cache: 'force-cache' da la copia del navegador; 'no-cache' pregunta siempre al servidor
+     y deja la respuesta guardada, para que la recarga la encuentre. */
+  function traerPagina(cache) {
+    return Promise.all([window.location.pathname, 'panel.js', 'panel.css'].map(function (ruta) {
+      return fetch(ruta, { cache: cache }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      }).then(function (texto) {
+        if (!texto) throw new Error('vacío');
+        return texto;
+      });
+    }));
+  }
+  function conBase() {
+    if (version.base) return Promise.resolve(version.base);
+    return traerPagina('force-cache').then(function (base) { version.base = base; return base; });
+  }
+
+  /* La huella de lo publicado si es distinto de lo que está en marcha; '' si es lo mismo. */
+  function distinta(publicado) {
+    var base = version.base;
+    var igual = publicado[1].indexOf(FUENTE) !== -1 && publicado[0] === base[0] && publicado[2] === base[2];
+    return igual ? '' : huella(publicado.join('\n'));
+  }
+
+  function avisoVersion(tipo, texto, accion) {
+    var n = porId('pie-version');
+    if (!n || version.aviso === tipo) return;
+    version.aviso = tipo;
+    n.textContent = '';
+    n.hidden = !tipo;
+    if (tipo) anadir(n, [h('span', null, texto), accion ? boton(accion, 'enlace', function () { recargar(true); }) : null]);
+  }
+
+  function mirarVersion() {
+    if (version.mirando || document.visibilityState !== 'visible') return;
+    version.mirando = true;
+    version.mirado = Date.now();
+    conBase().then(function () { return traerPagina('no-cache'); }).then(function (publicado) {
+      var id = distinta(publicado);
+      if (!id) {
+        version.vista = ''; version.pendiente = '';
+        if (version.recien) {
+          var f = new Date(version.recien.cuando);
+          version.recien.dicho = true;
+          guardarRecarga(version.recien);
+          version.recien = null;
+          version.aviso = '';
+          avisoVersion('hecho', 'Versión nueva del panel cargada a las ' + dos(f.getHours()) + ':' + dos(f.getMinutes()) + '.');
+        } else if (version.aviso !== 'hecho') avisoVersion('');
+        return;
+      }
+      version.recien = null;
+      if (id !== version.vista) {          // primera vez que se ve: se mira otra vez antes de creérselo
+        version.vista = id; version.pendiente = '';
+        window.setTimeout(mirarVersion, CONFIRMAR_MS);
+        return;
+      }
+      version.pendiente = id;
+      intentarRecarga();
+    }).catch(function () {
+      // Sin red (pasa al volver a la página en el móvil) o a medio publicar: se mira otra vez en un minuto.
+      version.mirado = Date.now() - MIRAR_MS + Math.min(60 * 1000, MIRAR_MS);
+    }).then(function () { version.mirando = false; });
+  }
+
+  /* ¿Hay algo que una recarga estropearía, o alguien usando la página? */
+  function sePuedeRecargar() {
+    if (document.querySelector('dialog[open]') || compra.cola.length || plan.cola.length) return false;
+    var campos = document.querySelectorAll('input, textarea');
+    for (var i = 0; i < campos.length; i++) {
+      if (!/^(checkbox|radio|hidden|button|submit)$/.test(campos[i].type) && campos[i].value) return false;
+    }
+    if (document.visibilityState !== 'visible') return true;      // nadie la está mirando
+    var ahora = Date.now();
+    if (ahora - version.tocada >= QUIETO_MS) return true;
+    return version.tocada < version.visible && ahora - version.visible < RECIEN_MS;
+  }
+
+  /* Recarga la página apuntando por qué versión, para no repetirlo, y dónde estaba la vista.
+     Sin poder apuntarlo no se recarga sola (no habría forma de saber que ya se intentó);
+     a mano, sí. Devuelve si ha recargado. */
+  function recargar(aMano) {
+    var antes = leerRecarga();
+    var id = version.pendiente || version.vista || 'a mano';
+    var nota = { id: id, cuando: Date.now(), y: Math.round(window.scrollY || 0), veces: antes && antes.id === id ? (antes.veces || 1) + 1 : 1 };
+    var apuntada = guardarRecarga(nota);
+    if (!apuntada && !aMano) return false;
+    if (apuntada) {
+      try { window.history.scrollRestoration = 'manual'; } catch (e) { /* la vista la recolocará el navegador */ }
+    }
+    window.location.reload();
+    return true;
+  }
+
+  function intentarRecarga() {
+    if (!version.pendiente) return;
+    var antes = leerRecarga();
+    if (antes && antes.id === version.pendiente && (antes.veces >= 2 || Date.now() - antes.cuando < REINTENTO_MS)) {
+      // Ya se recargó por esta versión y el navegador ha vuelto a traer la de antes: no se insiste.
+      avisoVersion('atasco', 'Hay una versión nueva del panel, pero este navegador aún guarda la anterior.', 'Probar otra vez');
+      return;
+    }
+    if (sePuedeRecargar() && recargar(false)) return;
+    avisoVersion('espera', 'Hay una versión nueva del panel. Se cargará sola cuando dejes de usarlo.', 'Cargarla ahora');
+  }
+
+  /* Tras una recarga automática, la vista vuelve a donde estaba (cuando la página ya es así de larga). */
+  function recolocar(y) {
+    var desde = Date.now(), esperas = [0, 150, 400, 900, 1800, 3000];
+    function fin() { try { window.history.scrollRestoration = 'auto'; } catch (e) { /* nada que devolver */ } }
+    function probar() {
+      if (version.gesto > desde) return fin();        // ya la está moviendo él
+      var tope = document.documentElement.scrollHeight - window.innerHeight;
+      if (tope >= y) { window.scrollTo(0, y); return fin(); }
+      if (esperas.length) window.setTimeout(probar, esperas.shift()); else fin();
+    }
+    probar();
+  }
+
+  function iniciarVersion() {
+    if (!window.fetch || !window.Promise || !Math.imul) return;
+    anadir(porId('pie-fuentes').parentNode, h('p', { class: 'pie-version', id: 'pie-version', role: 'status', hidden: true }));
+
+    var nota = leerRecarga();
+    if (nota && !nota.dicho && Date.now() - nota.cuando < 60 * 1000) {
+      version.recien = nota;
+      if (nota.y > 0) recolocar(nota.y);
+    } else {
+      try { window.history.scrollRestoration = 'auto'; } catch (e) { /* ya lo está */ }
+    }
+
+    function tocar(ev) {
+      version.tocada = Date.now();
+      if (ev.type !== 'scroll') version.gesto = version.tocada;
+    }
+    ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (nombre) {
+      document.addEventListener(nombre, tocar, { capture: true, passive: true });
+    });
+
+    function alCambiarVista() {
+      if (document.visibilityState === 'visible') {
+        version.visible = Date.now();
+        if (version.pendiente) intentarRecarga();
+        // Aunque haya una recarga pendiente se sigue mirando: lo publicado puede haber vuelto a cambiar.
+        if ((version.vista && !version.pendiente) || Date.now() - version.mirado >= MIRAR_MS) mirarVersion();
+      } else if (version.pendiente) intentarRecarga();     // al irse de la página: nadie mira
+    }
+    document.addEventListener('visibilitychange', alCambiarVista);
+    window.addEventListener('pageshow', function (ev) { if (ev.persisted) alCambiarVista(); });
+    window.setInterval(function () {
+      if (version.pendiente) intentarRecarga();
+      if (Date.now() - version.mirado >= MIRAR_MS) mirarVersion();
+    }, Math.min(5000, MIRAR_MS));
+
+    // La copia del navegador se toma ya, antes de que ninguna mirada la renueve.
+    conBase().catch(function () { /* sin red y sin copia: se tomará en la primera mirada */ });
+    // Recién abierta, la página trae lo último: la primera mirada va al cabo de un rato (una visita
+    // corta no gasta nada). Tras una recarga automática sí se mira enseguida, para confirmarla.
+    version.mirado = version.recien ? Date.now() - MIRAR_MS + Math.min(3000, MIRAR_MS) : Date.now();
   }
 
   /* ── Arranque ── */

@@ -61,7 +61,8 @@
     check: [['polyline', { points: '20 6 9 17 4 12' }]],
     aviso: [['path', { d: 'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z' }],
       ['line', { x1: 12, y1: 9, x2: 12, y2: 13 }], ['line', { x1: 12, y1: 17, x2: 12.01, y2: 17 }]],
-    luna: [['path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' }]]
+    luna: [['path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' }]],
+    flecha: [['polyline', { points: '9 18 15 12 9 6' }]]
   };
 
   /* ───────── Utilidades de datos ───────── */
@@ -832,17 +833,8 @@
     return h('span', { class: clase }, h('b', null, String(n)), ' días');
   }
 
-  function pintarUniversidad(d, hoy) {
-    var u = obj(obj(d.frentes).universidad), conectado = u.conectado === true;
-    tenue('universidad-cuerpo', !conectado);
-    if (!conectado) {
-      poner('universidad-nota');
-      poner('universidad-cuerpo', sinConectar(u.motivo, u.error));
-      return;
-    }
-    var p = obj(u.principal), nombre = txt(p.nombre);
-    poner('universidad-nota', nombre ? h('span', { class: 'etq' }, nombre) : null);
-
+  /* El bloque de lo principal: los días sin tocar y sus pasos (lo último hecho y lo siguiente). */
+  function bloquePrincipal(p, hoy) {
     var dias = num(p.diasSinTocar), estado = txt(p.estado), act = fecha(p.actualizado);
     var pasos = [];
     if (estado) {
@@ -856,6 +848,28 @@
         i === 0 ? h('span', { class: 'paso-nota' }, 'siguiente') : null));
     });
     if (!pasos.length) pasos.push(h('li', { class: 'vacio' }, 'Sin estado anotado'));
+    return [
+      h('div', { class: 'cifra' },
+        h('span', { class: 'cifra-num' }, dias === null ? '—' : String(dias)),
+        h('strong', null, plural(dias, 'día sin tocar', 'días sin tocar'))),
+      h('ul', { class: 'pasos' }, pasos)];
+  }
+
+  function pintarUniversidad(d, hoy) {
+    var u = obj(obj(d.frentes).universidad), conectado = u.conectado === true;
+    tenue('universidad-cuerpo', !conectado);
+    if (!conectado) {
+      poner('universidad-nota');
+      poner('universidad-cuerpo', sinConectar(u.motivo, u.error));
+      return;
+    }
+    var p = obj(u.principal), nombre = txt(p.nombre);
+    poner('universidad-nota', nombre ? h('span', { class: 'etq' }, nombre) : null);
+
+    // Lo principal y cada asignatura llevan a su pantalla, donde está todo lo suyo.
+    var cosas = {};
+    cosasEstudio(d).forEach(function (c) { cosas[c.nombre] = c; });
+    var cp = cosas[nombre];
 
     var asig = obj(u.asignaturas), filas;
     if (asig.conectado === true) {
@@ -865,12 +879,16 @@
         if (en === null && f && hoy) en = f.n - hoy.n;
         var cuando = [txt(x.tipo), f ? fDia(f) + ' ' + MESES_ABR[f.m] : txt(x.detalle), f ? txt(x.hora) : '']
           .filter(Boolean).join(' · ');
-        return h('li', null,
+        var c = cosas[txt(x.nombre)], dentro = c ? resumenCosa(c) : '';
+        var fila = [
           h('span', { class: 'fila-texto' },
             h('strong', null, txt(x.nombre) || txt(x.texto) || '—'),
             cuando ? h('span', { class: 'fila-cuando' }, cuando) : null,
-            estado ? h('span', { class: 'fila-estado', title: estado }, estado) : null),
-          faltan(en));
+            estado ? h('span', { class: 'fila-estado', title: estado }, estado) : null,
+            dentro ? h('span', { class: 'fila-dentro' }, dentro) : null),
+          faltan(en),
+          c ? icono('flecha', 16) : null];
+        return h('li', null, c ? h('a', { class: 'fila-enlace', href: '#estudio/' + c.clave }, fila) : fila);
       }) : h('li', { class: 'vacio' }, 'Sin fechas de asignaturas'));
     } else {
       filas = h('p', { class: 'fila-tenue' }, h('span', null, 'Asignaturas'),
@@ -878,12 +896,291 @@
     }
 
     poner('universidad-cuerpo',
-      h('div', { class: 'uni-principal' },
-        h('div', { class: 'cifra' },
-          h('span', { class: 'cifra-num' }, dias === null ? '—' : String(dias)),
-          h('strong', null, plural(dias, 'día sin tocar', 'días sin tocar'))),
-        h('ul', { class: 'pasos' }, pasos)),
+      h(cp ? 'a' : 'div', { class: 'uni-principal' + (cp ? ' uni-enlace' : ''), href: cp ? '#estudio/' + cp.clave : null },
+        bloquePrincipal(p, hoy),
+        cp ? h('span', { class: 'uni-mas' }, h('span', null, resumenCosa(cp) || 'Ver todo lo pendiente'), icono('flecha', 16)) : null),
       filas);
+  }
+
+  /* ───────── Estudio por dentro: una asignatura o lo principal ─────────
+   *
+   * Cada cosa de Estudio tiene su pantalla (#estudio/su-nombre) con todo lo suyo: cómo va,
+   * su plan (una lista que se escribe aquí y se va marcando), sus incidencias de GitHub si
+   * las lleva allí y sus tareas con fecha de AppListas.
+   */
+
+  var REPO_OK = /^[A-Za-z0-9-]{1,39}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+  var det = { datos: null, hoy: null, actual: null };   // lo último pintado y la cosa que se está viendo por dentro
+
+  /* «Física II» → «fisica-ii»: el nombre con el que va en la dirección y se guarda su plan. */
+  function clavePlan(nombre) {
+    return claveNombre(nombre).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  }
+
+  /* Lo que tiene pantalla propia dentro de Estudio: lo principal y cada asignatura. */
+  function cosasEstudio(d) {
+    var uni = obj(obj(obj(d).frentes).universidad), out = [], vistas = {};
+    if (uni.conectado !== true) return out;
+    function una(x, principal) {
+      x = obj(x);
+      var nombre = txt(x.nombre), clave = clavePlan(nombre), repo = txt(x.issues);
+      if (!clave || vistas[clave]) return;
+      vistas[clave] = true;
+      out.push({ clave: clave, nombre: nombre, principal: principal, x: x, repo: REPO_OK.test(repo) ? repo : '' });
+    }
+    una(uni.principal, true);
+    if (obj(uni.asignaturas).conectado === true) lista(uni.asignaturas.items).forEach(function (a) { una(a, false); });
+    return out;
+  }
+
+  /* Lo que hay dentro de una cosa, en una línea: sus incidencias abiertas y cómo va su plan. */
+  function resumenCosa(c) {
+    var trozos = [], r = c.repo && incid.activa ? incid.repos[c.repo] : null;
+    if (r && r.items) {
+      var ab = r.items.filter(function (i) { return i.abierta; }).length;
+      trozos.push(ab + plural(ab, ' issue abierto', ' issues abiertos'));
+    }
+    var pl = cuentaPlan(c.clave);
+    if (pl.total) trozos.push('Plan: ' + pl.hechas + ' de ' + pl.total);
+    return trozos.join(' · ');
+  }
+
+  function barraProgreso(hechas, total, que) {
+    var relleno = h('span');
+    relleno.style.width = (total > 0 ? Math.round(hechas / total * 100) : 0) + '%';
+    return h('div', { class: 'progreso', role: 'img', 'aria-label': hechas + ' de ' + total + ' ' + que }, relleno);
+  }
+
+  /* Qué caja se ve: la de la pantalla o, dentro de Estudio, la de la cosa pedida (si existe). */
+  function verCajas() {
+    var ver = pantalla === 'estudio' && det.actual ? 'estudio/*' : pantalla;
+    var cajas = document.querySelectorAll('.pantalla');
+    for (var i = 0; i < cajas.length; i++) cajas[i].hidden = cajas[i].getAttribute('data-pantalla') !== ver;
+  }
+
+  function pintarDetalle(d, hoy) {
+    det.datos = d;
+    det.hoy = hoy;
+    var c = pantalla === 'estudio' && detalle ? cosasEstudio(d).filter(function (x) { return x.clave === detalle; })[0] : null;
+    det.actual = c || null;
+    verCajas();
+    tituloPantalla();
+    if (!c) return;
+
+    var x = c.x, sin = num(x.diasSinTocar);
+    poner('t-detalle', c.principal ? 'Cómo va' : 'Examen');
+    poner('detalle-nota', sin === null ? '' : sin === 0 ? 'tocado hoy' : sin + plural(sin, ' día', ' días') + ' sin tocar');
+    if (c.principal) {
+      poner('detalle-cuerpo', h('div', { class: 'uni-principal' }, bloquePrincipal(x, hoy)));
+    } else {
+      var f = fecha(x.fecha), en = num(x.enDias), estado = txt(x.estado);
+      if (en === null && f && hoy) en = f.n - hoy.n;
+      var cuando = f ? [mayus(DIAS[f.dds]) + ' ' + f.d + ' de ' + MESES[f.m], txt(x.hora)].filter(Boolean).join(' · ') : '';
+      var grande = en === null || en < 0 ? '—' : en === 0 ? 'Hoy' : en === 1 ? 'Mañana' : String(en);
+      var rotulo = en === null ? (txt(x.detalle) || 'Sin fecha de examen') : en < 0 ? 'Examen ya hecho'
+        : en <= 1 ? 'es el examen' : 'días para el examen';
+      poner('detalle-cuerpo',
+        h('div', { class: 'cifra' },
+          h('span', { class: 'cifra-num' }, grande),
+          h('span', { class: 'cifra-texto' }, h('strong', null, rotulo), cuando ? h('span', null, cuando) : null)),
+        estado ? h('p', { class: 'det-estado' }, h('small', null, 'Según tus notas'), estado) : null);
+    }
+    pintarIssuesDe(c);
+    pintarPlanDe(c);
+    pintarTareasDe(c, d, hoy);
+  }
+
+  /* Sus tareas con fecha de AppListas: las que cuelgan de una carpeta que se llama como ella. */
+  function pintarTareasDe(c, d, hoy) {
+    var tarjeta = porId('det-tareas'), deVerdad = hoyDeVerdad(), nombre = claveNombre(c.nombre);
+    var suyas = (tareasVivas(d) || []).filter(function (t) { return t.carpetas.indexOf(nombre) >= 0; })
+      .map(function (t) { return { f: t.dia, en: t.dia.n - deVerdad.n, texto: textoTarea(t), frente: t.frente, cuando: t.cuando, tarea: t }; });
+    if (tarjeta) tarjeta.hidden = !suyas.length;
+    poner('det-tareas-nota', suyas.length ? 'de AppListas' : '');
+    poner('det-tareas-cuerpo', cuerpoViene(suyas, hoy, false, 0));
+  }
+
+  /* ·· El plan ·· */
+
+  function pintarPlanDe(c) {
+    var items = est.activa ? planDe(c.clave) : [], cuenta = cuentaPlan(c.clave);
+    poner('det-plan-nota', cuenta.total ? cuenta.hechas + ' de ' + cuenta.total : '');
+    if (!est.activa) {
+      poner('det-plan-cuerpo', h('p', { class: 'vacio' }, 'El plan se escribe y se guarda en la página alojada.'));
+      return;
+    }
+    if (!leer(CLAVE_VIVO)) {
+      poner('det-plan-cuerpo', h('p', { class: 'vacio' }, 'Para escribir tu plan aquí hace falta la clave de la compra. ',
+        h('a', { href: '#diaadia' }, 'Ponla en Día a día'), '.'));
+      return;
+    }
+    // Con el editor abierto no se rehace nada: se perdería lo que se está escribiendo.
+    if (tiene(est.borradores, c.clave)) {
+      var montado = porId('plan-editor');
+      if (!montado || montado.getAttribute('data-plan') !== c.clave) montarEditor(c, items);
+      return;
+    }
+    var mal = est.estado === 'version' || est.estado === 'ilegible' || est.estado === 'clave';
+    var estado = est.estado === 'version' ? 'El plan lo ha guardado una versión más nueva del panel: recarga la página.'
+      : est.estado === 'ilegible' ? 'El fichero del plan no se puede leer.'
+      : est.estado === 'clave' ? 'GitHub no acepta la clave de la compra.'
+      : est.cola.length ? (est.estado === 'sinConexion' ? 'Sin conexión · ' : '') + est.cola.length + plural(est.cola.length, ' cambio por subir', ' cambios por subir')
+      : est.estado === 'sinConexion' ? 'Sin conexión' : '';
+    poner('det-plan-cuerpo',
+      cuenta.total ? barraProgreso(cuenta.hechas, cuenta.total, 'hechos') : null,
+      items.length ? h('ul', { class: 'plan-lista' }, items.map(function (it) {
+        if (it.titulo) return h('li', { class: 'plan-titulo' }, it.texto);
+        var b = h('button', { type: 'button', class: 'compra-marca', 'data-plan-id': it.id, 'aria-pressed': it.hecho ? 'true' : 'false', disabled: mal },
+          h('span', { class: 'compra-caja' }, icono('check', 14)),
+          h('span', { class: 'compra-nombre' }, it.texto));
+        b.addEventListener('click', function () {
+          cambiarEstudio({ op: 'hecho', plan: c.clave, id: it.id, hecho: !it.hecho, cuando: sello(it.modificado) });
+        });
+        return h('li', null, b);
+      })) : h('p', { class: 'vacio' }, 'Aún no hay plan. Escribe los temas o los pasos, uno por línea, y ve marcándolos.'),
+      h('div', { class: 'plan-pie' },
+        mal ? null : boton(items.length ? 'Editar el plan' : 'Escribir el plan', items.length ? 'enlace' : 'boton', function () {
+          var base = planDe(c.clave);
+          est.borradores[c.clave] = { texto: textoDelPlan(base), base: base };
+          pintarPlanDe(c);
+          var area = porId('plan-editor');
+          if (area) area.focus();
+        }),
+        estado ? h('span', { class: 'plan-estado' + (mal ? ' mal' : ''), role: 'status' }, estado) : null));
+  }
+
+  /* El plan como texto, una línea por cosa: «# Bloque», «[x] hecha», «por hacer». */
+  function textoDelPlan(items) {
+    return items.map(function (it) { return (it.titulo ? '# ' : it.hecho ? '[x] ' : '') + it.texto; }).join('\n');
+  }
+
+  /* Del texto del editor a las líneas del plan. Una línea que ya estaba conserva su identidad. */
+  function lineasDelPlan(texto, items) {
+    var libres = items.slice(), out = [];
+    String(texto).split(/\r?\n/).forEach(function (cruda) {
+      var s = cruda.trim().replace(/^[-*•]\s+/, '');   // admite listas pegadas de otro sitio
+      var titulo = /^#+\s*/.test(s);
+      if (titulo) s = s.replace(/^#+\s*/, '');
+      var marca = /^\[([ xX]?)\]\s*/.exec(s), hecho = false;
+      if (marca) { hecho = /x/i.test(marca[1]); s = s.slice(marca[0].length); }
+      s = s.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXTO_PLAN);
+      if (!s || out.length >= MAX_LINEAS_PLAN) return;
+      var k = -1;
+      for (var i = 0; i < libres.length && k < 0; i++) if (libres[i].texto === s && libres[i].titulo === titulo) k = i;
+      var vieja = k >= 0 ? libres.splice(k, 1)[0] : null;
+      var l = { id: vieja ? vieja.id : nuevoId(), texto: s, titulo: titulo };
+      if (!titulo && (!vieja || vieja.hecho !== hecho)) l.hecho = hecho;
+      out.push(l);
+    });
+    return out;
+  }
+
+  /* El editor: todo el plan en un cuadro de texto, para escribirlo, ordenarlo y corregirlo de una vez. */
+  function montarEditor(c, items) {
+    var area = h('textarea', { id: 'plan-editor', class: 'plan-area', 'data-plan': c.clave, rows: String(Math.max(8, Math.min(22, items.length + 4))),
+      'aria-label': 'Plan de ' + c.nombre, 'aria-describedby': 'plan-ayuda', autocapitalize: 'sentences' });
+    var borrador = est.borradores[c.clave];
+    area.value = borrador.texto;
+    area.addEventListener('input', function () { borrador.texto = area.value; });
+    function cerrar() {
+      delete est.borradores[c.clave];
+      pintarPlanDe(c);
+      var b = document.querySelector('#det-plan-cuerpo .plan-pie button');
+      if (b) b.focus();
+    }
+    poner('det-plan-cuerpo',
+      area,
+      h('p', { class: 'plan-ayuda', id: 'plan-ayuda' }, 'Una línea por tema o paso, en el orden en que los quieres seguir. ',
+        'Empieza la línea con # para poner el título de un bloque.'),
+      h('div', { class: 'plan-pie' },
+        boton('Guardar', 'boton', function () {
+          // Se compara con lo que había al abrir el editor, no con lo de ahora: lo que otro aparato
+          // haya añadido o marcado entretanto no estaba a la vista y no se toca.
+          cambiarEstudio({ op: 'plan', plan: c.clave, cuando: new Date().toISOString(),
+            lineas: lineasDelPlan(area.value, borrador.base), vistos: borrador.base.map(function (it) { return it.id; }) });
+          cerrar();
+        }),
+        boton('Cancelar', 'enlace', cerrar)));
+  }
+
+  /* ·· Las incidencias ·· */
+
+  function filaIssue(i) {
+    var dentro = [
+      i.abierta ? h('span', { class: 'issue-aro', 'aria-hidden': 'true' }) : icono('check', 16),
+      h('span', { class: 'issue-n' }, '#' + i.n),
+      h('span', { class: 'issue-cuerpo' },
+        h('span', { class: 'issue-titulo' }, i.titulo, oculto(i.abierta ? ' (abierto)' : ' (cerrado)')),
+        i.abierta && i.etiquetas.length ? h('span', { class: 'issue-etqs' }, i.etiquetas.slice(0, 5).map(function (e) {
+          return h('span', { class: 'issue-etq' }, e);
+        })) : null)];
+    var clase = 'issue' + (i.abierta ? '' : ' cerrada');
+    // Tocar la fila abre la incidencia en GitHub, en otra pestaña.
+    return h('li', null, /^https:\/\/github\.com\//.test(i.url)
+      ? h('a', { class: clase, href: i.url, target: '_blank', rel: 'noopener noreferrer' }, dentro)
+      : h('span', { class: clase }, dentro));
+  }
+
+  function pintarIssuesDe(c) {
+    var tarjeta = porId('det-issues');
+    if (tarjeta) tarjeta.hidden = !c.repo;
+    if (!c.repo) return;
+    if (!incid.activa) {
+      poner('det-issues-nota');
+      poner('det-issues-cuerpo', h('p', { class: 'vacio' }, 'Los issues se leen de GitHub: solo se ven en la página alojada.'));
+      return;
+    }
+    var r = repoIssues(c.repo), items = (r.items || []).filter(esObj);
+    if (!r.items) {
+      poner('det-issues-nota');
+      poner('det-issues-cuerpo', r.estado === 'clave'
+        ? h('div', { class: 'sin-conectar' }, h('strong', null, 'Sin conectar'),
+          h('span', null, 'La clave de solo lectura de este panel no llega al repositorio de los issues.'),
+          h('small', null, 'En GitHub, añade ese repositorio a la clave con permiso de lectura de «Issues».'))
+        : h('p', { class: 'vacio' }, r.estado === 'sinConexion' ? 'No se han podido leer los issues: sin conexión con GitHub.' : 'Leyendo los issues…'));
+      return;
+    }
+    var abiertas = items.filter(function (i) { return i.abierta; }).length, total = items.length;
+    poner('det-issues-nota', total ? abiertas + plural(abiertas, ' abierto', ' abiertos') + ' de ' + total : '');
+
+    // Por hitos, en su orden; lo que no tiene hito, al final.
+    var grupos = [], porClave = {};
+    items.forEach(function (i) {
+      var k = i.hito ? 'h' + i.hitoN + ':' + i.hito : '';
+      if (!porClave[k]) grupos.push(porClave[k] = { k: k, nombre: i.hito || 'Sin hito', n: i.hito ? num(i.hitoN) : null, items: [] });
+      porClave[k].items.push(i);
+    });
+    grupos.sort(function (a, b) {
+      return (a.n === null ? 1 : 0) - (b.n === null ? 1 : 0) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }) || a.n - b.n;
+    });
+    var soloUno = grupos.length === 1 && !grupos[0].k;
+
+    var viejo = r.estado !== 'alDia' && r.estado !== 'cargando';
+    poner('det-issues-cuerpo',
+      viejo ? aviso((r.estado === 'clave' ? 'La clave ya no llega al repositorio' : 'Sin conexión con GitHub') + ' · lista ' + haceRato(r.cuando)) : null,
+      total ? barraProgreso(total - abiertas, total, 'cerrados') : h('p', { class: 'vacio' }, 'Este repositorio no tiene issues.'),
+      grupos.map(function (g) {
+        var ab = g.items.filter(function (i) { return i.abierta; }), ce = g.items.filter(function (i) { return !i.abierta; });
+        var plegado = null;
+        if (ce.length) {
+          plegado = h('details', { class: 'compra-hechos', open: incid.abiertos[c.repo + '|' + g.k] === true },
+            h('summary', null, ab.length ? ce.length + plural(ce.length, ' cerrado', ' cerrados') : 'Todo cerrado · ' + ce.length),
+            h('ul', { class: 'issues' }, ce.map(filaIssue)));
+          plegado.addEventListener('toggle', function () { incid.abiertos[c.repo + '|' + g.k] = plegado.open; });
+        }
+        return h('section', { class: 'hito' + (ab.length ? '' : ' hecho') },
+          soloUno ? null : h('h3', { class: 'hito-cab' }, h('span', null, g.nombre), h('small', null, ce.length + ' de ' + g.items.length)),
+          ab.length ? h('ul', { class: 'issues' }, ab.map(filaIssue)) : null,
+          plegado);
+      }));
+  }
+
+  /* «hace 5 min», «de las 18:40», «del 12 ene» */
+  function haceRato(t) {
+    var min = Math.round((Date.now() - t) / 60000), f = new Date(t);
+    if (!t) return 'guardada';
+    if (min < 60) return 'de hace ' + Math.max(1, min) + ' min';
+    return min < 20 * 60 ? 'de las ' + dos(f.getHours()) + ':' + dos(f.getMinutes()) : 'del ' + f.getDate() + ' ' + MESES_ABR[f.getMonth()];
   }
 
   /* ───────── Frente: Deporte ───────── */
@@ -1096,41 +1393,48 @@
    * una recarga se queda donde estaba. Todas se pintan siempre, se vean o no.
    */
 
-  var pantalla = 'resumen', fechaLarga = '';
+  var pantalla = 'resumen', detalle = '', fechaLarga = '';
 
-  function pantallaDe(hash) {
-    var id = String(hash || '').replace(/^#/, '');
-    return PANTALLAS.some(function (p) { return p.id === id; }) ? id : 'resumen';
+  /* «#estudio/fisica-ii» → { id: 'estudio', sub: 'fisica-ii' }. Solo Estudio tiene pantallas por dentro. */
+  function rutaDe(hash) {
+    var partes = String(hash || '').replace(/^#/, '').split('/');
+    var id = PANTALLAS.some(function (p) { return p.id === partes[0]; }) ? partes[0] : 'resumen';
+    return { id: id, sub: id === 'estudio' && partes.length === 2 && /^[a-z0-9-]{1,60}$/.test(partes[1]) ? partes[1] : '' };
   }
 
-  /* En el resumen manda la fecha; en las demás, el nombre de la pantalla, con la fecha encima. */
+  /* En el resumen manda la fecha; en las demás, el nombre de la pantalla, con la fecha encima;
+     dentro de Estudio, el nombre de lo que se está viendo, con «Estudio» encima. */
   function tituloPantalla() {
     if (!fechaLarga) return;   // sin panel pintado (cargando, fallo) se queda el «Mi panel» de la página
     var ante = porId('antetitulo'), titulo = porId('titulo-fecha'), enResumen = pantalla === 'resumen';
     var nombre = PANTALLAS.filter(function (p) { return p.id === pantalla; })[0].nombre;
-    if (ante) ante.textContent = enResumen ? 'Mi panel' : fechaLarga;
-    if (titulo) titulo.textContent = enResumen ? fechaLarga : nombre;
+    var dentro = pantalla === 'estudio' && det.actual ? det.actual.nombre : '';
+    if (ante) ante.textContent = enResumen ? 'Mi panel' : dentro ? nombre : fechaLarga;
+    if (titulo) titulo.textContent = enResumen ? fechaLarga : dentro || nombre;
   }
 
-  function mostrarPantalla(id, arriba) {
-    pantalla = id;
-    var i, cajas = document.querySelectorAll('.pantalla'), enlaces = document.querySelectorAll('.menu a');
-    for (i = 0; i < cajas.length; i++) cajas[i].hidden = cajas[i].getAttribute('data-pantalla') !== id;
+  function mostrarPantalla(ruta, arriba) {
+    pantalla = ruta.id;
+    detalle = ruta.sub;
+    var i, enlaces = document.querySelectorAll('.menu a');
     for (i = 0; i < enlaces.length; i++) {
-      if (enlaces[i].getAttribute('data-pantalla') === id) enlaces[i].setAttribute('aria-current', 'page');
+      if (enlaces[i].getAttribute('data-pantalla') === pantalla) enlaces[i].setAttribute('aria-current', 'page');
       else enlaces[i].removeAttribute('aria-current');
     }
-    tituloPantalla();
+    // Lo de dentro de Estudio se pinta al entrar. Sin datos todavía, se ve la pantalla de fuera.
+    if (det.datos) pintarDetalle(det.datos, det.hoy);
+    else { verCajas(); tituloPantalla(); }
     if (arriba) window.scrollTo(0, 0);
+    if (detalle) sincronizarIssues();
   }
 
   function iniciarMenu() {
-    mostrarPantalla(pantallaDe(window.location.hash), false);
+    mostrarPantalla(rutaDe(window.location.hash), false);
     window.addEventListener('hashchange', function () {
       // Un diálogo abierto (el selector de un hueco) no se queda encima de otra pantalla.
       var abiertos = document.querySelectorAll('dialog[open]');
       for (var i = 0; i < abiertos.length; i++) abiertos[i].close();
-      mostrarPantalla(pantallaDe(window.location.hash), true);
+      mostrarPantalla(rutaDe(window.location.hash), true);
     });
     // Tocar la pantalla en la que ya se está la sube arriba del todo.
     var menu = porId('menu');
@@ -1145,7 +1449,7 @@
   var BLOQUES = [
     ['cabecera', pintarCabecera], ['hoy', pintarHoy], ['pendientes', pintarPendientes],
     ['fichas', pintarFichas], ['semana', pintarSemana], ['lo que viene', pintarLoQueViene],
-    ['universidad', pintarUniversidad], ['deporte', pintarDeporte], ['proyectos', pintarProyectos],
+    ['universidad', pintarUniversidad], ['estudio por dentro', pintarDetalle], ['deporte', pintarDeporte], ['proyectos', pintarProyectos],
     ['día a día', pintarDiaADia], ['pie', pintarPie]
   ];
 
@@ -1284,6 +1588,7 @@
     mostrar(d);
     pintado = d;
     avisoRed(viejo(d));
+    sincronizarIssues();
   }
 
   /* Si lo último publicado tiene más de 12 horas, se dice: ningún motor está actualizando el panel. */
@@ -1391,12 +1696,13 @@
   }
 
   function olvidar() {
-    var n = compra.cola.length + plan.cola.length;
+    var n = compra.cola.length + plan.cola.length + est.cola.length;
     var sinSubir = n ? '\n\nOjo: hay ' + n + plural(n, ' cambio', ' cambios') + ' sin subir, que se perderán.' : '';
     if (!window.confirm('¿Olvidar las claves de este dispositivo?\n\nPara volver a ver el panel aquí tendrás que pegarlas otra vez.' + sinSubir)) return;
     borrar(CLAVE);
     borrar(COPIA);
     olvidarCompra();
+    olvidarIssues();
     pintar({});   // los datos tampoco se quedan en la página
     pintado = null;
     avisoRed('');
@@ -1424,7 +1730,10 @@
       if (compra.estado !== 'sinClave' && compra.estado !== 'clave') {
         sincronizarCompra();
         sincronizarPlan();
+        // El plan de estudio se mira igual de seguido solo con su pantalla delante.
+        if (pantalla === 'estudio' || Date.now() - est.mirado > ESTUDIO_MS) sincronizarEstudio();
       }
+      sincronizarIssues();
     }
     document.addEventListener('visibilitychange', ronda);
     window.addEventListener('online', ronda);
@@ -1432,6 +1741,8 @@
 
     iniciarCompra();
     iniciarPlan();
+    iniciarEstudio();
+    incid.activa = true;
     cargarGitHub();
     iniciarVersion();
   }
@@ -1774,7 +2085,7 @@
         hecha: x.hecha === true, importante: x.importante === true, atrasada: cuando < ahora,
         // Una lista entera no se marca desde aquí: se completa en la app, línea a línea.
         marcable: x.tipo === 'tarea' || x.tipo === 'linea',
-        frente: frenteTarea(lista(x.carpetas).map(txt), d), modificado: x.modificado };
+        frente: frenteTarea(lista(x.carpetas).map(txt), d), carpetas: lista(x.carpetas).map(claveNombre), modificado: x.modificado };
     }).filter(function (t) { return t && t.dia && (!t.hecha || recienHechas[t.id] === true); })
       .sort(function (a, b) { return a.cuando - b.cuando || a.titulo.localeCompare(b.titulo, 'es'); });
   }
@@ -1906,6 +2217,7 @@
         repintarCompra();
         sincronizarCompra();   // por si quedaban cambios sin subir de antes
         sincronizarPlan();     // el plan de los huecos va con la misma clave
+        sincronizarEstudio();  // y el de estudio
       });
     });
     return form;
@@ -1996,9 +2308,14 @@
     pintarLoQueViene(pintado, fecha(obj(pintado.hoy).fecha));
     pintarDiaADia(pintado);
     pintarPie(pintado);
+    if (det.actual) {
+      pintarPlanDe(det.actual);   // por si se acaba de poner o quitar la clave de la compra
+      pintarTareasDe(det.actual, pintado, fecha(obj(pintado.hoy).fecha));
+    }
     if (foco) {
       // La misma tarea sale en varias pantallas: el foco vuelve a la casilla de la que se está viendo.
-      var casillas = document.querySelectorAll('#p-' + pantalla + ' .tarea-marca');
+      var caja = pantalla === 'estudio' && det.actual ? 'p-detalle' : 'p-' + pantalla;
+      var casillas = document.querySelectorAll('#' + caja + ' .tarea-marca');
       for (var i = 0; i < casillas.length; i++) if (casillas[i].getAttribute('data-tarea') === foco) { casillas[i].focus(); break; }
     }
   }
@@ -2026,6 +2343,7 @@
     compra.firma = '';
     compra.mensaje = '';
     olvidarPlan();
+    olvidarEstudio();
   }
 
   /* ── El plan de los huecos, en vivo ──
@@ -2356,6 +2674,341 @@
     selector.scrollTop = 0;
   }
 
+  /* ── El plan de estudio, en vivo ──
+   *
+   * El plan de cada cosa de Estudio (sus temas o pasos, para ir marcándolos) vive en otro
+   * fichero del repositorio de la compra (RUTA_ESTUDIO) y se lee y se escribe con su misma
+   * clave y del mismo modo: una cola de cambios, leer, aplicar y escribir diciendo qué versión
+   * se leyó.
+   *
+   * El fichero: { version: 1, planes: { 'su-nombre': { items: { id: { texto, titulo, hecho,
+   * orden, creado, modificado } } } } }. `titulo: true` es el rótulo de un bloque, sin casilla.
+   * Reglas: nada se borra, se marca «borrado»; en cada línea gana el cambio más reciente; lo
+   * que esta página no entiende se conserva; un fichero de una versión más nueva no se toca.
+   */
+
+  var RUTA_ESTUDIO = 'estudio.json';
+  var COPIA_ESTUDIO = 'panel.copiaEstudio';   // localStorage: el último fichero leído, por si falla la red
+  var COLA_ESTUDIO = 'panel.colaEstudio';     // localStorage: cambios hechos aquí que aún no han subido
+  var ESTUDIO_MS = 2 * 60 * 1000;             // sin la pantalla de Estudio a la vista, cada cuánto se mira
+  var MAX_TEXTO_PLAN = 200, MAX_LINEAS_PLAN = 300;
+  var est = {
+    activa: false,        // solo en la página alojada
+    doc: null, sha: null, etiqueta: null, previa: null,
+    cola: [],
+    estado: 'cargando',   // 'cargando' | 'alDia' | 'sinConexion' | 'clave' | 'version' | 'ilegible'
+    ocupada: false, otraVez: false, mirado: 0, firma: '',
+    borradores: {}        // { 'su-nombre': { texto, base } }: planes con el editor abierto, lo escrito y lo que había al abrirlo
+  };
+
+  function estudioVacio() { return { version: 1, planes: {} }; }
+  function validezEstudio(doc) {
+    if (!esObj(doc) || typeof doc.version !== 'number') return 'ilegible';
+    if (doc.version > 1) return 'version';
+    return esObj(doc.planes) ? 'ok' : 'ilegible';
+  }
+
+  /*
+   * Aplica al fichero un cambio de la cola (lo modifica). Devuelve false si ya no procede.
+   *   { op: 'hecho', plan, id, hecho, cuando }       marcar o desmarcar una línea
+   *   { op: 'plan', plan, lineas, vistos, cuando }   el plan entero tal como sale del editor:
+   *        `lineas` = [{ id, texto, titulo, hecho? }] en su orden (`hecho` solo si se tocó) y
+   *        `vistos` = las líneas que había al abrirlo: las que ya no están se dan por borradas.
+   *        Lo que otro aparato añadió entretanto no estaba a la vista y se queda.
+   */
+  function aplicarEstudio(doc, c) {
+    if (typeof c.plan !== 'string' || !/^[a-z0-9-]{1,60}$/.test(c.plan) || !ms(c.cuando)) return false;
+    var p = doc.planes[c.plan];
+    if (c.op === 'hecho') {
+      var it = esObj(p) && esObj(p.items) && typeof c.id === 'string' ? p.items[c.id] : null;
+      if (!esObj(it) || it.borrado === true || it.titulo === true || ms(it.modificado) >= ms(c.cuando)) return false;
+      if ((it.hecho === true) === (c.hecho === true)) return false;
+      it.hecho = c.hecho === true;
+      it.modificado = c.cuando;
+      return true;
+    }
+    if (c.op !== 'plan' || !Array.isArray(c.lineas)) return false;
+    if (!esObj(p)) p = doc.planes[c.plan] = { items: {} };
+    if (!esObj(p.items)) p.items = {};
+    var cambia = false, puestas = {};
+    c.lineas.slice(0, MAX_LINEAS_PLAN).forEach(function (l, i) {
+      var texto = esObj(l) ? txt(l.texto).slice(0, MAX_TEXTO_PLAN) : '';
+      if (!texto || typeof l.id !== 'string' || !l.id || puestas[l.id]) return;
+      puestas[l.id] = true;
+      var titulo = l.titulo === true, a = p.items[l.id];
+      if (!esObj(a)) {
+        p.items[l.id] = { texto: texto, titulo: titulo, hecho: !titulo && l.hecho === true, orden: i + 1, creado: c.cuando, modificado: c.cuando };
+        cambia = true;
+        return;
+      }
+      var hecho = !titulo && (tiene(l, 'hecho') ? l.hecho === true : a.hecho === true);
+      if (a.texto === texto && (a.titulo === true) === titulo && (a.hecho === true) === hecho && a.orden === i + 1 && a.borrado !== true) return;
+      a.texto = texto;
+      a.titulo = titulo;
+      a.hecho = hecho;
+      a.orden = i + 1;
+      delete a.borrado;
+      a.modificado = c.cuando;
+      cambia = true;
+    });
+    lista(c.vistos).forEach(function (id) {
+      var a = typeof id === 'string' ? p.items[id] : null;
+      if (puestas[id] || !esObj(a) || a.borrado === true) return;
+      a.borrado = true;
+      a.modificado = c.cuando;
+      cambia = true;
+    });
+    return cambia;
+  }
+
+  /* El fichero tal como se enseña: lo último leído con los cambios de la cola ya puestos. */
+  function vistaEstudio() {
+    var v = copiaDe(est.doc || estudioVacio());
+    est.cola.forEach(function (c) { aplicarEstudio(v, c); });
+    return v;
+  }
+
+  /* Las líneas de un plan, en su orden: [{ id, texto, titulo, hecho, modificado }]. */
+  function planDe(clave) {
+    if (!est.activa) return [];
+    var p = obj(vistaEstudio().planes[clave]), items = obj(p.items);
+    return Object.keys(items).map(function (id) {
+      var a = items[id];
+      if (!esObj(a) || a.borrado === true || !txt(a.texto)) return null;
+      return { id: id, texto: txt(a.texto).slice(0, MAX_TEXTO_PLAN), titulo: a.titulo === true, hecho: a.titulo !== true && a.hecho === true,
+        orden: num(a.orden) || 0, creado: ms(a.creado), modificado: txt(a.modificado) };
+    }).filter(Boolean).sort(function (a, b) { return a.orden - b.orden || a.creado - b.creado || a.texto.localeCompare(b.texto, 'es'); });
+  }
+  /* Cuántas cosas tiene un plan y cuántas están hechas (los rótulos de bloque no cuentan). */
+  function cuentaPlan(clave) {
+    var cosas = planDe(clave).filter(function (it) { return !it.titulo; });
+    return { total: cosas.length, hechas: cosas.filter(function (it) { return it.hecho; }).length };
+  }
+
+  function guardarColaEstudio() { guardar(COLA_ESTUDIO, JSON.stringify(est.cola)); }
+
+  /* Un cambio hecho aquí: se ve al instante y sube en cuanto se pueda. */
+  function cambiarEstudio(c) {
+    est.cola.push(c);
+    guardarColaEstudio();
+    repintarEstudio();
+    sincronizarEstudio();
+  }
+
+  /* Trae lo que haya en GitHub y sube la cola. Nunca rechaza. */
+  function sincronizarEstudio() {
+    var clave = leer(CLAVE_VIVO);
+    if (!est.activa || !clave) return Promise.resolve();
+    if (est.ocupada) { est.otraVez = true; return Promise.resolve(); }
+    est.ocupada = true;
+    est.mirado = Date.now();
+    return pasadaEstudio(clave, 4).then(function (estado) {
+      est.ocupada = false;
+      if (leer(CLAVE_VIVO) !== clave) return;   // entretanto se ha olvidado o cambiado la clave
+      est.estado = estado;
+      repintarEstudio();
+      if (est.otraVez) { est.otraVez = false; return sincronizarEstudio(); }
+    });
+  }
+
+  /* Leer, aplicar la cola y escribir; si hay choque, otra vez. Resuelve con el estado en que queda. */
+  function pasadaEstudio(clave, intentos) {
+    return leerVivo(RUTA_ESTUDIO, clave, est.etiqueta, validezEstudio, true).then(function (r) {
+      if (r.fallo) return r.fallo === 'temporal' ? 'sinConexion' : r.fallo;
+      // Justo después de escribir, GitHub puede servir todavía lo anterior (o decir que el fichero
+      // recién creado no existe): no se le hace caso.
+      var atrasada = r.doc && est.previa && r.sha === est.previa.sha && Date.now() < est.previa.hasta;
+      if (r.falta && !est.sha) {
+        est.doc = estudioVacio();
+      } else if (r.doc && !atrasada) {
+        est.doc = r.doc;
+        est.sha = r.sha;
+        est.etiqueta = r.etiqueta;
+        guardar(COPIA_ESTUDIO, JSON.stringify(r.doc));
+      }
+      if (!est.doc) return 'sinConexion';
+      if (!est.cola.length) return 'alDia';
+
+      var n = est.cola.length, nuevo = copiaDe(est.doc), cambia = false, leido = est.sha;
+      est.cola.forEach(function (c) { if (aplicarEstudio(nuevo, c)) cambia = true; });
+      function hecho() {
+        est.cola = est.cola.slice(n);   // mientras subía se ha podido apuntar algo más
+        guardarColaEstudio();
+        return est.cola.length && intentos > 1 ? pasadaEstudio(clave, intentos - 1) : 'alDia';
+      }
+      if (!cambia) return hecho();
+      return escribirVivo(RUTA_ESTUDIO, clave, nuevo, leido, 'Estudio: cambio desde el panel').then(function (w) {
+        if (w.sha) {
+          est.previa = leido ? { sha: leido, hasta: Date.now() + 30000 } : null;
+          est.doc = nuevo;
+          est.sha = w.sha;
+          est.etiqueta = null;
+          guardar(COPIA_ESTUDIO, JSON.stringify(nuevo));
+          return hecho();
+        }
+        if (w.fallo === 'choque') {
+          est.etiqueta = null;   // hay que leer de nuevo sí o sí
+          return intentos > 1 ? pasadaEstudio(clave, intentos - 1) : 'sinConexion';
+        }
+        return w.fallo === 'temporal' ? 'sinConexion' : w.fallo;
+      });
+    });
+  }
+
+  /* El plan o las incidencias han cambiado: se repinta Estudio, por fuera y por dentro. Sin cambios, no se toca nada. */
+  function repintarEstudio() {
+    if (!det.datos) return;
+    var firma = JSON.stringify([est.activa ? vistaEstudio().planes : 0, est.estado, est.cola.length, leer(CLAVE_VIVO) ? 1 : 0,
+      Object.keys(incid.repos).sort().map(function (k) { var r = incid.repos[k]; return [k, r.estado, r.items, r.estado === 'alDia' ? 0 : Math.floor(r.cuando / 60000)]; })]);
+    if (firma === est.firma) return;
+    est.firma = firma;
+    // Las casillas del plan se vuelven a crear: la que tenía el foco lo recupera.
+    var activo = document.activeElement;
+    var foco = activo && activo.getAttribute && activo.getAttribute('data-plan-id');
+    var enPie = !foco && activo && activo.closest && !!activo.closest('#det-plan-cuerpo .plan-pie');
+    pintarUniversidad(det.datos, det.hoy);
+    pintarDetalle(det.datos, det.hoy);
+    if (foco) {
+      var casillas = document.querySelectorAll('#det-plan-cuerpo [data-plan-id]');
+      for (var i = 0; i < casillas.length; i++) if (casillas[i].getAttribute('data-plan-id') === foco) { casillas[i].focus({ preventScroll: true }); break; }
+    } else if (enPie) {
+      var b = document.querySelector('#det-plan-cuerpo .plan-pie button');
+      if (b) b.focus({ preventScroll: true });
+    }
+  }
+
+  function iniciarEstudio() {
+    est.activa = true;
+    try { var cola = JSON.parse(leer(COLA_ESTUDIO)); if (Array.isArray(cola)) est.cola = cola.filter(esObj); } catch (e) { /* cola ilegible: se empieza sin ella */ }
+    try { var doc = JSON.parse(leer(COPIA_ESTUDIO)); if (validezEstudio(doc) === 'ok') est.doc = doc; } catch (e) { /* sin copia */ }
+    sincronizarEstudio();
+  }
+
+  /* Deja el plan de estudio como si este dispositivo nunca se hubiera conectado. */
+  function olvidarEstudio() {
+    borrar(COPIA_ESTUDIO);
+    borrar(COLA_ESTUDIO);
+    est.doc = null;
+    est.sha = null;
+    est.etiqueta = null;
+    est.previa = null;
+    est.cola = [];
+    est.estado = 'cargando';
+    est.firma = '';
+    est.borradores = {};
+  }
+
+  /* ── Las incidencias (issues) de GitHub ──
+   *
+   * Lo que lleva sus tareas como incidencias de un repositorio dice cuál en los datos del
+   * panel (`issues: 'dueño/repositorio'`). La lista se pide a GitHub con la clave de solo
+   * lectura, que tiene que llegar también a ese repositorio; aquí solo se lee. Se guarda la
+   * última lista por si falla la red.
+   */
+
+  var COPIA_ISSUES = 'panel.copiaIssues';   // localStorage: { 'dueño/repositorio': { cuando, items } }
+  var ISSUES_MS = 5 * 60 * 1000;            // con la página a la vista, cada cuánto se vuelven a pedir
+  var ISSUES_VISTAS_MS = 60 * 1000;         // y con esa lista en pantalla
+  var incid = {
+    activa: false,   // solo en la página alojada
+    repos: {},       // { repo: { items, cuando, estado: 'cargando' | 'alDia' | 'sinConexion' | 'clave', etiqueta, pedido, ocupada } }
+    abiertos: {}     // grupos con sus «cerrados» desplegados
+  };
+
+  /* De lo que da GitHub, lo que se enseña. Devuelve null si no es una incidencia. */
+  function unaIssue(x) {
+    if (!esObj(x) || tiene(x, 'pull_request')) return null;   // GitHub mezcla las «pull requests» con las incidencias
+    var n = num(x.number), titulo = txt(x.title), hito = obj(x.milestone), url = txt(x.html_url);
+    if (n === null || !titulo) return null;
+    return { n: n, titulo: titulo.slice(0, 200), abierta: x.state !== 'closed',
+      etiquetas: lista(x.labels).map(function (l) { return (txt(obj(l).name) || txt(l)).slice(0, 40); }).filter(Boolean).slice(0, 8),
+      hito: txt(hito.title).slice(0, 120), hitoN: num(hito.number),
+      url: /^https:\/\/github\.com\//.test(url) ? url : '' };
+  }
+
+  /*
+   * Pide todas las incidencias de un repositorio (abiertas y cerradas). Nunca rechaza; resuelve con
+   *   { igual: true }            no han cambiado desde `etiqueta`
+   *   { items, etiqueta }        la lista
+   *   { fallo: 'clave' | 'temporal' }
+   */
+  function leerIssues(repo, clave, etiqueta) {
+    var todas = [];
+    function pagina(n) {
+      var cab = cabecerasVivo(clave);
+      if (n === 1 && etiqueta) cab['If-None-Match'] = etiqueta;
+      return fetch(API + '/repos/' + repo + '/issues?state=all&sort=created&direction=asc&per_page=100&page=' + n,
+        { cache: 'no-store', headers: cab }).then(function (r) {
+        if (r.status === 304) return { igual: true };
+        if (r.status !== 200) return { fallo: tipoFallo(r) };
+        return r.json().then(function (j) {
+          if (!Array.isArray(j)) return { fallo: 'temporal' };
+          todas = todas.concat(j);
+          if (j.length === 100 && n < 5) return pagina(n + 1);
+          // Con más de una página, la etiqueta de la primera no dice si han cambiado las demás.
+          return { items: todas.map(unaIssue).filter(Boolean), etiqueta: n === 1 ? r.headers.get('ETag') : null };
+        });
+      });
+    }
+    return pagina(1).catch(function () { return { fallo: 'temporal' }; });
+  }
+
+  /* Lo que se sabe de un repositorio; la primera vez, lo que quedó guardado en este dispositivo. */
+  function repoIssues(repo) {
+    if (!incid.repos[repo]) {
+      var copia = null;
+      try { copia = obj(JSON.parse(leer(COPIA_ISSUES)))[repo]; } catch (e) { /* sin copia */ }
+      copia = obj(copia);
+      incid.repos[repo] = { items: Array.isArray(copia.items) ? copia.items.filter(esObj) : null, cuando: num(copia.cuando) || 0,
+        estado: 'cargando', etiqueta: null, pedido: 0, ocupada: false };
+    }
+    return incid.repos[repo];
+  }
+
+  function guardarIssues() {
+    var copia = {};
+    Object.keys(incid.repos).forEach(function (k) {
+      var r = incid.repos[k];
+      if (r.items) copia[k] = { cuando: r.cuando, items: r.items };
+    });
+    guardar(COPIA_ISSUES, JSON.stringify(copia));
+  }
+
+  /* Pide las incidencias de lo que las tenga, si toca: más a menudo con su lista en pantalla. */
+  function sincronizarIssues() {
+    var clave = leer(CLAVE);
+    if (!incid.activa || !clave || !det.datos) return;
+    cosasEstudio(det.datos).forEach(function (c) {
+      if (!c.repo) return;
+      var r = repoIssues(c.repo), aLaVista = pantalla === 'estudio' && det.actual && det.actual.clave === c.clave;
+      if (r.ocupada || Date.now() - r.pedido < (aLaVista ? ISSUES_VISTAS_MS : ISSUES_MS)) return;
+      r.ocupada = true;
+      r.pedido = Date.now();
+      leerIssues(c.repo, clave, r.items ? r.etiqueta : null).then(function (res) {
+        r.ocupada = false;
+        if (leer(CLAVE) !== clave || incid.repos[c.repo] !== r) return;   // entretanto se han olvidado las claves
+        if (res.items) {
+          r.items = res.items;
+          r.etiqueta = res.etiqueta;
+        }
+        if (res.items || res.igual) {
+          r.cuando = Date.now();
+          r.estado = 'alDia';
+          guardarIssues();
+        } else {
+          r.estado = res.fallo === 'clave' ? 'clave' : 'sinConexion';
+        }
+        repintarEstudio();
+      });
+    });
+  }
+
+  function olvidarIssues() {
+    borrar(COPIA_ISSUES);
+    incid.repos = {};
+    incid.abiertos = {};
+  }
+
   /* ── Versión nueva ──
    *
    * Una página que se queda abierta sigue con el programa con el que se abrió: refresca sus
@@ -2483,7 +3136,8 @@
 
   /* ¿Hay algo que una recarga estropearía, o alguien usando la página? */
   function sePuedeRecargar() {
-    if (document.querySelector('dialog[open]') || compra.cola.length || plan.cola.length) return false;
+    if (document.querySelector('dialog[open]') || compra.cola.length || plan.cola.length || est.cola.length) return false;
+    if (Object.keys(est.borradores).length) return false;
     var campos = document.querySelectorAll('input, textarea');
     for (var i = 0; i < campos.length; i++) {
       if (!/^(checkbox|radio|hidden|button|submit)$/.test(campos[i].type) && campos[i].value) return false;

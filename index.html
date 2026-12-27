@@ -159,6 +159,46 @@
     </section>
   </div>
 
+  <!-- Estudio por dentro: una asignatura o lo principal, con sus incidencias, su plan y sus tareas -->
+  <div class="pantalla p-detalle" id="p-detalle" data-pantalla="estudio/*" data-frente="universidad" hidden>
+    <a class="volver" href="#estudio"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>Estudio</a>
+    <div class="det-cols">
+      <div class="det-col">
+        <section class="tarjeta frente" data-frente="universidad" aria-labelledby="t-detalle">
+          <div class="frente-cab">
+            <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
+            <h2 id="t-detalle"></h2>
+            <span class="frente-nota" id="detalle-nota"></span>
+          </div>
+          <div class="cuerpo" id="detalle-cuerpo"></div>
+        </section>
+        <section class="tarjeta det-issues" id="det-issues" aria-labelledby="t-det-issues" hidden>
+          <div class="cab">
+            <h2 id="t-det-issues">Issues</h2>
+            <span class="cab-nota" id="det-issues-nota"></span>
+          </div>
+          <div class="cuerpo" id="det-issues-cuerpo"></div>
+        </section>
+      </div>
+      <div class="det-col">
+        <section class="tarjeta det-plan" aria-labelledby="t-det-plan">
+          <div class="cab">
+            <h2 id="t-det-plan">Plan</h2>
+            <span class="cab-nota" id="det-plan-nota"></span>
+          </div>
+          <div class="cuerpo" id="det-plan-cuerpo"></div>
+        </section>
+        <section class="tarjeta viene" id="det-tareas" aria-labelledby="t-det-tareas" hidden>
+          <div class="cab">
+            <h2 id="t-det-tareas">Tareas con fecha</h2>
+            <span class="cab-nota" id="det-tareas-nota"></span>
+          </div>
+          <div class="cuerpo" id="det-tareas-cuerpo"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <!-- Deporte -->
   <div class="pantalla p-frente" id="p-deporte" data-pantalla="deporte" hidden>
     <section class="tarjeta frente" id="f-deporte" data-frente="deporte" aria-labelledby="t-deporte">

@@ -929,3 +929,85 @@ button.celda:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2p
   position: sticky; top: 0; z-index: 50; margin: 0; padding: 10px 16px;
   background: #B5432E; color: #FFFCF6; font-weight: 700; font-size: 14px; text-align: center;
 }
+
+/* ───────── Estudio por dentro: una asignatura o lo principal ───────── */
+
+/* En la pantalla de Estudio, lo principal y cada asignatura son enlaces a su pantalla */
+.uni-enlace, .fila-enlace { color: inherit; text-decoration: none; }
+.uni-enlace { border-radius: 16px; }
+.uni-mas {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex: 1 1 100%; min-height: 40px; padding: 0 4px 0 14px; border-radius: 12px;
+  background: var(--f-suave); color: var(--f-tinta); font-size: 13px; line-height: 17px; font-weight: 700;
+}
+.fila-enlace { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fila-enlace > .ico { color: var(--tinta-3); margin-right: -4px; }
+.fila-dentro { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--tinta-2); }
+.uni-enlace:focus-visible, .fila-enlace:focus-visible { outline: 3px solid var(--uni); outline-offset: 2px; border-radius: 10px; }
+@media (hover: hover) {
+  .uni-enlace:hover .uni-mas { box-shadow: inset 0 0 0 1.5px var(--f-tinta); }
+  .fila-enlace:hover strong { text-decoration: underline; text-underline-offset: 2px; }
+}
+
+.volver {
+  align-self: flex-start; justify-self: start; display: inline-flex; align-items: center; gap: 2px;
+  min-height: 36px; padding: 0 14px 0 8px; border-radius: 999px;
+  background: var(--tarjeta); color: var(--tinta-2); font-size: 13px; font-weight: 700; text-decoration: none;
+}
+.volver svg { flex: none; stroke: currentColor; }
+.det-cols, .det-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cifra-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cifra-texto span { font-size: 13px; line-height: 17px; color: var(--tinta-2); }
+.det-estado { margin: 0; font-size: 14px; line-height: 19px; color: var(--tinta-2); overflow-wrap: anywhere; }
+.det-estado small { display: block; font-size: 12px; line-height: 16px; font-weight: 700; color: var(--tinta-3); }
+
+.progreso { flex: none; height: 8px; border-radius: 4px; background: var(--linea); overflow: hidden; }
+.progreso > span { display: block; height: 100%; border-radius: 4px; background: var(--uni); }
+
+/* El plan: una lista para ir marcando; se escribe entera en un cuadro de texto */
+.det-plan .cab, .det-issues .cab { align-items: center; }
+.plan-lista > li { display: flex; align-items: center; border-top: 1px solid var(--linea); }
+.plan-lista > .plan-titulo { min-height: 0; padding: 14px 0 6px; border-top: 0; font: 700 15px/20px var(--f-titulos); }
+.plan-lista > .plan-titulo:first-child { padding-top: 2px; }
+.plan-lista .compra-marca[aria-pressed="true"] .compra-caja { border-color: var(--uni); background: var(--uni); color: #fff; }
+.plan-lista .compra-marca:disabled { cursor: default; }
+.plan-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 40px; }
+.plan-pie .enlace { min-height: 40px; font-size: 13px; font-weight: 600; color: var(--tinta-2); }
+.plan-estado { font-size: 12px; line-height: 16px; color: var(--tinta-3); }
+.plan-estado.mal { color: var(--dep); font-weight: 600; }
+.plan-area {
+  width: 100%; min-height: 200px; padding: 12px; resize: vertical;
+  border: 1.5px solid var(--borde-libre); border-radius: 14px; background: #fff; color: var(--tinta);
+  font: 400 16px/23px var(--f-texto);   /* 16 px: con menos, iOS amplía la página al enfocar el campo */
+}
+.plan-area:focus { outline: 3px solid var(--uni); outline-offset: 1px; }
+.plan-ayuda { margin: 0; font-size: 12px; line-height: 16px; color: var(--tinta-3); }
+
+/* Las incidencias de GitHub, por hitos */
+.hito { display: flex; flex-direction: column; min-width: 0; }
+.hito-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 15px; line-height: 20px; }
+.hito-cab > span { min-width: 0; overflow-wrap: anywhere; }
+.hito-cab small { flex: none; font: 600 12px/16px var(--f-texto); color: var(--tinta-3); white-space: nowrap; }
+.hito.hecho .hito-cab > span { color: var(--tinta-3); }
+.issues > li { border-top: 1px solid var(--linea); }
+.issue { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding: 11px 0; color: inherit; text-decoration: none; }
+.issue-aro { flex: none; width: 16px; height: 16px; margin-top: 2px; border: 2px solid var(--borde-libre); border-radius: 50%; }
+.issue > .ico { margin-top: 2px; color: var(--uni); stroke-width: 3.2; }
+.issue-n { flex: none; min-width: 30px; font: 700 13px/20px var(--f-titulos); color: var(--tinta-3); }
+.issue-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.issue-titulo { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.issue.cerrada .issue-titulo { color: var(--tinta-3); text-decoration: line-through; }
+.issue-etqs { display: flex; flex-wrap: wrap; gap: 4px; }
+.issue-etq { padding: 1px 7px; border-radius: 8px; background: var(--linea); color: var(--tinta-2); font-size: 11px; line-height: 15px; font-weight: 600; }
+a.issue:focus-visible { outline: 3px solid var(--uni); outline-offset: -2px; border-radius: 8px; }
+@media (hover: hover) {
+  a.issue:hover .issue-titulo { text-decoration: underline; text-underline-offset: 2px; }
+}
+
+@media (min-width: 760px) {
+  .det-cols, .det-col { gap: 16px; }
+  /* A la izquierda, cómo va y sus incidencias; a la derecha, el plan y las tareas. */
+  .det-cols { flex-direction: row; align-items: flex-start; }
+  .det-cols > .det-col { flex: 1 1 0; }
+  .det-plan .cab h2, .det-issues .cab h2 { font-size: 18px; line-height: 22px; }
+}

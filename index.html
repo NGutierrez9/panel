@@ -25,132 +25,216 @@
 
 <header class="cabecera">
   <div class="cab-fecha">
-    <p class="antetitulo">Mi panel</p>
+    <p class="antetitulo" id="antetitulo">Mi panel</p>
     <h1 id="titulo-fecha">Mi panel</h1>
   </div>
   <ul class="indicadores" id="indicadores" hidden></ul>
 </header>
 
+<!-- El menú: una pantalla por cosa. En el móvil va abajo, fijo; en pantallas anchas, bajo la cabecera. -->
+<nav class="menu" id="menu" aria-label="Pantallas" hidden>
+  <a href="#resumen" data-pantalla="resumen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>Resumen</span></a>
+  <a href="#calendario" data-pantalla="calendario"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>Calendario</span></a>
+  <a href="#estudio" data-pantalla="estudio" data-frente="universidad"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg><span>Estudio</span></a>
+  <a href="#deporte" data-pantalla="deporte" data-frente="deporte"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Deporte</span></a>
+  <a href="#proyectos" data-pantalla="proyectos" data-frente="proyectos"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span>Proyectos</span></a>
+  <a href="#diaadia" data-pantalla="diaadia" data-frente="diaADia"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span>Día a día</span></a>
+</nav>
+
 <main class="panel cargando" id="panel" aria-busy="true">
 
   <div class="aviso-carga" id="aviso-carga" role="status">Cargando el panel…</div>
 
-  <!-- Hoy: bloques fijos del día que desembocan en «Esta noche» -->
-  <section class="hoy" aria-labelledby="t-hoy">
-    <div class="cab">
-      <h2 id="t-hoy">Hoy</h2>
-      <span class="cab-nota" id="hoy-resumen"></span>
-    </div>
-    <div class="barra" id="hoy-barra"></div>
-    <ul class="bloques" id="hoy-bloques"></ul>
-    <div class="noche" id="esta-noche"></div>
-  </section>
+  <!-- Resumen: lo de hoy, lo que espera por ti, un número por frente y lo más cercano -->
+  <div class="pantalla p-resumen" id="p-resumen" data-pantalla="resumen">
+    <!-- Hoy: bloques fijos del día que desembocan en «Esta noche» -->
+    <section class="hoy" aria-labelledby="t-hoy">
+      <div class="cab">
+        <h2 id="t-hoy">Hoy</h2>
+        <span class="cab-nota" id="hoy-resumen"></span>
+      </div>
+      <div class="barra" id="hoy-barra"></div>
+      <ul class="bloques" id="hoy-bloques"></ul>
+      <div class="noche" id="esta-noche"></div>
+    </section>
 
-  <section class="tarjeta pendientes" aria-labelledby="t-pend">
-    <div class="cab">
-      <h2 id="t-pend">Pendiente de ti</h2>
-      <span class="contador" id="pend-n" hidden></span>
-    </div>
-    <ul class="pend-lista" id="pend-lista"></ul>
-  </section>
+    <section class="tarjeta pendientes" aria-labelledby="t-pend">
+      <div class="cab">
+        <h2 id="t-pend">Pendiente de ti</h2>
+        <span class="contador" id="pend-n" hidden></span>
+      </div>
+      <ul class="pend-lista" id="pend-lista"></ul>
+    </section>
 
-  <!-- Mini-fichas (solo móvil): un número por frente; cada una salta a su tarjeta -->
-  <nav class="fichas-nav" aria-label="Resumen de los frentes">
-    <ul class="fichas">
-      <li><a class="ficha" href="#f-universidad" data-frente="universidad">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
-        <span class="vh">Universidad:</span>
+    <!-- Un número por frente; cada ficha lleva a su pantalla -->
+    <nav class="fichas-nav" aria-label="Cómo va cada frente">
+      <ul class="fichas">
+      <li><a class="ficha" href="#estudio" data-frente="universidad">
+        <span class="ficha-cab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg><span class="ficha-nombre">Universidad</span></span>
         <span class="ficha-num" id="ficha-universidad-num">—</span>
         <span class="ficha-rot" id="ficha-universidad-rot"></span>
       </a></li>
-      <li><a class="ficha" href="#f-deporte" data-frente="deporte">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-        <span class="vh">Deporte:</span>
+      <li><a class="ficha" href="#deporte" data-frente="deporte">
+        <span class="ficha-cab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span class="ficha-nombre">Deporte</span></span>
         <span class="ficha-num" id="ficha-deporte-num">—</span>
         <span class="ficha-rot" id="ficha-deporte-rot"></span>
       </a></li>
-      <li><a class="ficha" href="#f-proyectos" data-frente="proyectos">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-        <span class="vh">Proyectos:</span>
+      <li><a class="ficha" href="#proyectos" data-frente="proyectos">
+        <span class="ficha-cab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span class="ficha-nombre">Proyectos</span></span>
         <span class="ficha-num" id="ficha-proyectos-num">—</span>
         <span class="ficha-rot" id="ficha-proyectos-rot"></span>
       </a></li>
-      <li><a class="ficha" href="#f-diaadia" data-frente="diaADia">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-        <span class="vh">Día a día:</span>
+      <li><a class="ficha" href="#diaadia" data-frente="diaADia">
+        <span class="ficha-cab"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><span class="ficha-nombre">Día a día</span></span>
         <span class="ficha-num" id="ficha-diaadia-num">—</span>
         <span class="ficha-rot" id="ficha-diaadia-rot"></span>
       </a></li>
-    </ul>
-  </nav>
+      </ul>
+    </nav>
 
-  <section class="tarjeta semana" aria-labelledby="t-semana">
-    <div class="cab">
-      <h2 id="t-semana">Semana</h2>
-      <span class="cab-nota" id="sem-rango"></span>
-    </div>
-    <!-- Rejilla L–D por franjas (tableta y PC) -->
-    <div class="sem-rejilla" id="sem-rejilla"></div>
-    <!-- Lista compacta día a día (móvil) -->
-    <ul class="sem-lista" id="sem-lista"></ul>
-    <p class="sem-trabajo" id="sem-trabajo" hidden></p>
-    <!-- La semana siguiente, plegada -->
-    <details class="sem-sig" id="sem-sig" hidden>
-      <summary><span>Semana que viene</span><span class="cab-nota" id="sem-sig-rango"></span></summary>
-      <div class="sem-rejilla" id="sem-rejilla-2"></div>
-      <ul class="sem-lista" id="sem-lista-2"></ul>
-    </details>
-    <p class="sem-estado" id="sem-estado" role="status" hidden></p>
-    <ul class="leyenda" id="sem-leyenda"></ul>
-  </section>
+    <section class="tarjeta viene" aria-labelledby="t-viene">
+      <div class="cab">
+        <h2 id="t-viene">Lo que viene</h2>
+        <span class="cab-nota" id="viene-nota"></span>
+      </div>
+      <div class="cuerpo" id="viene-cuerpo"></div>
+    </section>
+  </div>
 
-  <section class="tarjeta viene" aria-labelledby="t-viene">
-    <div class="cab">
-      <h2 id="t-viene">Lo que viene</h2>
-      <span class="cab-nota" id="viene-nota"></span>
-    </div>
-    <div class="cuerpo" id="viene-cuerpo"></div>
-  </section>
+  <!-- Calendario: la semana y todo lo que tiene fecha -->
+  <div class="pantalla p-calendario" id="p-calendario" data-pantalla="calendario" hidden>
+    <section class="tarjeta semana" aria-labelledby="t-semana">
+      <div class="cab">
+        <h2 id="t-semana">Semana</h2>
+        <span class="cab-nota" id="sem-rango"></span>
+      </div>
+      <!-- Rejilla L–D por franjas (tableta y PC) -->
+      <div class="sem-rejilla" id="sem-rejilla"></div>
+      <!-- Lista compacta día a día (móvil) -->
+      <ul class="sem-lista" id="sem-lista"></ul>
+      <p class="sem-trabajo" id="sem-trabajo" hidden></p>
+      <!-- La semana siguiente, plegada -->
+      <details class="sem-sig" id="sem-sig" hidden>
+        <summary><span>Semana que viene</span><span class="cab-nota" id="sem-sig-rango"></span></summary>
+        <div class="sem-rejilla" id="sem-rejilla-2"></div>
+        <ul class="sem-lista" id="sem-lista-2"></ul>
+      </details>
+      <p class="sem-estado" id="sem-estado" role="status" hidden></p>
+      <ul class="leyenda" id="sem-leyenda"></ul>
+    </section>
 
-  <section class="frentes" aria-labelledby="t-frentes">
-    <h2 class="frentes-tit" id="t-frentes">Frentes</h2>
+    <section class="tarjeta viene" aria-labelledby="t-cal-viene">
+      <div class="cab">
+        <h2 id="t-cal-viene">Lo que viene</h2>
+        <span class="cab-nota" id="cal-viene-nota"></span>
+      </div>
+      <div class="cuerpo" id="cal-viene-cuerpo"></div>
+    </section>
+  </div>
 
+  <!-- Estudio -->
+  <div class="pantalla p-frente" id="p-estudio" data-pantalla="estudio" hidden>
     <section class="tarjeta frente" id="f-universidad" data-frente="universidad" aria-labelledby="t-universidad">
       <div class="frente-cab">
         <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
-        <h3 id="t-universidad">Universidad</h3>
+        <h2 id="t-universidad">Universidad</h2>
         <span class="frente-nota" id="universidad-nota"></span>
       </div>
       <div class="cuerpo" id="universidad-cuerpo"></div>
     </section>
+    <section class="tarjeta pendientes" id="pend-estudio" aria-labelledby="t-pend-estudio" hidden>
+      <div class="cab">
+        <h2 id="t-pend-estudio">Pendiente de ti</h2>
+        <span class="contador" id="pend-estudio-n" hidden></span>
+      </div>
+      <ul class="pend-lista" id="pend-estudio-lista"></ul>
+    </section>
+    <section class="tarjeta viene" id="viene-estudio" aria-labelledby="t-viene-estudio" hidden>
+      <div class="cab">
+        <h2 id="t-viene-estudio">Lo que viene</h2>
+        <span class="cab-nota" id="viene-estudio-nota"></span>
+      </div>
+      <div class="cuerpo" id="viene-estudio-cuerpo"></div>
+    </section>
+  </div>
 
+  <!-- Deporte -->
+  <div class="pantalla p-frente" id="p-deporte" data-pantalla="deporte" hidden>
     <section class="tarjeta frente" id="f-deporte" data-frente="deporte" aria-labelledby="t-deporte">
       <div class="frente-cab">
         <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
-        <h3 id="t-deporte">Deporte</h3>
+        <h2 id="t-deporte">Deporte</h2>
         <span class="frente-nota" id="deporte-nota"></span>
       </div>
       <div class="cuerpo" id="deporte-cuerpo"></div>
     </section>
+    <section class="tarjeta pendientes" id="pend-deporte" aria-labelledby="t-pend-deporte" hidden>
+      <div class="cab">
+        <h2 id="t-pend-deporte">Pendiente de ti</h2>
+        <span class="contador" id="pend-deporte-n" hidden></span>
+      </div>
+      <ul class="pend-lista" id="pend-deporte-lista"></ul>
+    </section>
+    <section class="tarjeta viene" id="viene-deporte" aria-labelledby="t-viene-deporte" hidden>
+      <div class="cab">
+        <h2 id="t-viene-deporte">Lo que viene</h2>
+        <span class="cab-nota" id="viene-deporte-nota"></span>
+      </div>
+      <div class="cuerpo" id="viene-deporte-cuerpo"></div>
+    </section>
+  </div>
 
+  <!-- Proyectos -->
+  <div class="pantalla p-frente" id="p-proyectos" data-pantalla="proyectos" hidden>
     <section class="tarjeta frente" id="f-proyectos" data-frente="proyectos" aria-labelledby="t-proyectos">
       <div class="frente-cab">
         <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span>
-        <h3 id="t-proyectos">Proyectos</h3>
+        <h2 id="t-proyectos">Proyectos</h2>
         <span class="frente-nota" id="proyectos-nota"></span>
       </div>
       <div class="cuerpo" id="proyectos-cuerpo"></div>
     </section>
+    <section class="tarjeta pendientes" id="pend-proyectos" aria-labelledby="t-pend-proyectos" hidden>
+      <div class="cab">
+        <h2 id="t-pend-proyectos">Pendiente de ti</h2>
+        <span class="contador" id="pend-proyectos-n" hidden></span>
+      </div>
+      <ul class="pend-lista" id="pend-proyectos-lista"></ul>
+    </section>
+    <section class="tarjeta viene" id="viene-proyectos" aria-labelledby="t-viene-proyectos" hidden>
+      <div class="cab">
+        <h2 id="t-viene-proyectos">Lo que viene</h2>
+        <span class="cab-nota" id="viene-proyectos-nota"></span>
+      </div>
+      <div class="cuerpo" id="viene-proyectos-cuerpo"></div>
+    </section>
+  </div>
 
+  <!-- Día a día -->
+  <div class="pantalla p-frente" id="p-diaadia" data-pantalla="diaadia" hidden>
     <section class="tarjeta frente" id="f-diaadia" data-frente="diaADia" aria-labelledby="t-diaadia">
       <div class="frente-cab">
         <span class="frente-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></span>
-        <h3 id="t-diaadia">Día a día</h3>
+        <h2 id="t-diaadia">Día a día</h2>
         <span class="frente-nota" id="diaadia-nota"></span>
       </div>
       <div class="cuerpo" id="diaadia-cuerpo"></div>
     </section>
-  </section>
+    <section class="tarjeta pendientes" id="pend-diaadia" aria-labelledby="t-pend-diaadia" hidden>
+      <div class="cab">
+        <h2 id="t-pend-diaadia">Pendiente de ti</h2>
+        <span class="contador" id="pend-diaadia-n" hidden></span>
+      </div>
+      <ul class="pend-lista" id="pend-diaadia-lista"></ul>
+    </section>
+    <section class="tarjeta viene" id="viene-diaadia" aria-labelledby="t-viene-diaadia" hidden>
+      <div class="cab">
+        <h2 id="t-viene-diaadia">Lo que viene</h2>
+        <span class="cab-nota" id="viene-diaadia-nota"></span>
+      </div>
+      <div class="cuerpo" id="viene-diaadia-cuerpo"></div>
+    </section>
+  </div>
 
 </main>
 

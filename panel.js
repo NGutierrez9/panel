@@ -39,6 +39,14 @@
   var MESES_ABR = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
   var FRENTES = { universidad: 'Universidad', deporte: 'Deporte', proyectos: 'Proyectos', diaADia: 'Día a día' };
+  /* Las pantallas del menú. A la de un frente van, además de su tarjeta, lo pendiente y lo que viene de ese frente. */
+  var PANTALLAS = [
+    { id: 'resumen', nombre: 'Resumen' }, { id: 'calendario', nombre: 'Calendario' },
+    { id: 'estudio', nombre: 'Estudio', frente: 'universidad' }, { id: 'deporte', nombre: 'Deporte', frente: 'deporte' },
+    { id: 'proyectos', nombre: 'Proyectos', frente: 'proyectos' }, { id: 'diaadia', nombre: 'Día a día', frente: 'diaADia' }
+  ];
+  var DE_FRENTE = PANTALLAS.filter(function (p) { return !!p.frente; });
+  var VIENE_RESUMEN = 5;   // filas de «Lo que viene» en el resumen; el resto, en el calendario
   // Tipos de franja de la semana, en el orden de la leyenda.
   var TIPOS = { universidad: 'Universidad', deporte: 'Deporte', proyectos: 'Proyectos', diaADia: 'Día a día', trabajo: 'Trabajo', libre: 'Hueco libre' };
   var FRANJAS = [['manana', 'Mañana'], ['jornada', 'Jornada'], ['tarde', 'Tarde'], ['noche', 'Noche']];
@@ -196,8 +204,8 @@
   /* ───────── Cabecera ───────── */
 
   function pintarCabecera(d, hoy) {
-    var titulo = porId('titulo-fecha');
-    if (titulo) titulo.textContent = hoy ? mayus(DIAS[hoy.dds]) + ' ' + hoy.d + ' de ' + MESES[hoy.m] : 'Sin fecha';
+    fechaLarga = hoy ? mayus(DIAS[hoy.dds]) + ' ' + hoy.d + ' de ' + MESES[hoy.m] : 'Sin fecha';
+    tituloPantalla();
     if (hoy) document.title = 'Panel · ' + fDia(hoy) + ' ' + MESES_ABR[hoy.m];
 
     // Indicadores opcionales: si llegan a null no se pintan.
@@ -359,33 +367,59 @@
 
   /* ───────── Pendiente de ti ───────── */
 
-  function pintarPendientes(d) {
-    var items = lista(d.pendientes).filter(esObj);
-    // Detrás de los avisos del propio panel entran lo atrasado de AppListas (lo importante
-    // primero) y, como un pendiente más, lo que falta por comprar.
-    var falta = faltaCompra(), ir = null, corte = 0;
+  /* Todo lo pendiente, en orden: los avisos del propio panel; detrás, lo atrasado de AppListas
+     (lo importante primero) y, como un pendiente más, lo que falta por comprar; y luego el resto. */
+  function pendientesDe(d) {
+    var items = lista(d.pendientes).filter(esObj), falta = faltaCompra(), corte = 0;
     while (corte < items.length && items[corte].frente === 'sistema') corte++;
     var atrasadas = (tareasVivas(d) || []).filter(function (t) { return t.atrasada; })
       .sort(function (a, b) { return (b.importante ? 1 : 0) - (a.importante ? 1 : 0) || a.cuando - b.cuando; })
       .map(function (t) { return { frente: t.frente, texto: textoTarea(t), tarea: t }; });
-    if (falta && falta.nombres.length) ir = { frente: 'diaADia', etiqueta: 'Compra', texto: textoCompra(falta) };
-    items = items.slice(0, corte).concat(atrasadas, ir ? [ir] : [], items.slice(corte));
+    var ir = falta && falta.nombres.length ? [{ frente: 'diaADia', etiqueta: 'Compra', texto: textoCompra(falta), compra: true }] : [];
+    return items.slice(0, corte).concat(atrasadas, ir, items.slice(corte));
+  }
+
+  /* Pinta unos pendientes en la tarjeta `prefijo`: su contador es «prefijo-n» y su lista «prefijo-lista». */
+  function ponerPendientes(prefijo, items) {
     var cuenta = items.filter(function (p) { return !(p.tarea && p.tarea.hecha); }).length;
-    var n = poner('pend-n', String(cuenta), oculto(plural(cuenta, ' pendiente', ' pendientes')));
+    var n = poner(prefijo + '-n', String(cuenta), oculto(plural(cuenta, ' pendiente', ' pendientes')));
     if (n) n.hidden = !cuenta;
-    poner('pend-lista', items.length ? items.map(function (p) {
+    poner(prefijo + '-lista', items.length ? items.map(function (p) {
       var etq = txt(p.etiqueta) || (tiene(FRENTES, p.frente) ? FRENTES[p.frente] : '');
       var texto = recorte(txt(p.texto) || '—', 'pend-texto'), t = p.tarea;
       return h('li', { 'data-frente': frente(p.frente), class: t && t.hecha ? 'hecha' : null },
         etq ? h('span', { class: 'etq', title: etq }, h('span', null, etq)) : null,
-        p === ir ? h('a', { class: 'pend-enlace', href: '#f-diaadia' }, texto)
+        // Lo que falta por comprar lleva a su pantalla, donde está la lista.
+        p.compra ? h('a', { class: 'pend-enlace', href: '#diaadia' }, texto)
           // De una tarea atrasada se dice debajo cuándo tocaba.
           : t ? h('span', { class: 'pend-tarea' }, texto, h('span', { class: 'pend-cuando' }, 'Tocaba ' + cuandoCompra(t.cuando))) : texto,
         t ? casillaTarea(t) : null);
     }) : h('li', { class: 'vacio' }, 'Nada pendiente'));
   }
 
-  /* ───────── Mini-fichas (móvil) ───────── */
+  /* En el resumen, todo. En la pantalla de cada frente, lo suyo; sin nada suyo, la tarjeta no sale. */
+  function pintarPendientes(d) {
+    var items = pendientesDe(d);
+    ponerPendientes('pend', items);
+    DE_FRENTE.forEach(function (p) {
+      // La compra no se repite en su propia pantalla: allí está la lista entera.
+      var suyos = items.filter(function (x) { return x.frente === p.frente && !x.compra; });
+      var tarjeta = porId('pend-' + p.id);
+      if (tarjeta) tarjeta.hidden = !suyos.length;
+      ponerPendientes('pend-' + p.id, suyos);
+    });
+    ajustarFrentes();
+  }
+
+  /* Una pantalla de frente sin listas al lado: su tarjeta se queda sola y se compone distinto. */
+  function ajustarFrentes() {
+    DE_FRENTE.forEach(function (p) {
+      var caja = porId('p-' + p.id), a = porId('pend-' + p.id), b = porId('viene-' + p.id);
+      if (caja) caja.classList.toggle('sola', !!(a && a.hidden && b && b.hidden));
+    });
+  }
+
+  /* ───────── Fichas del resumen: un número por frente ───────── */
 
   function ficha(clave, numero, unidad, rotulo) {
     poner('ficha-' + clave + '-num', numero, unidad ? h('small', null, ' ' + unidad) : null);
@@ -692,23 +726,10 @@
 
   /* ───────── Lo que viene ───────── */
 
-  function pintarLoQueViene(d, hoy) {
-    var v = obj(d.loQueViene), conectado = v.conectado === true;
-    // Lo que tiene fecha en AppListas y aún no ha llegado: hasta un mes vista, para que la
-    // tarjeta no crezca sin fin; lo de más adelante solo se cuenta.
-    var deVerdad = hoyDeVerdad(), lejos = 0;
-    var tareas = (tareasVivas(d) || []).filter(function (t) {
-      if (t.atrasada) return false;
-      if (t.dia.n - deVerdad.n <= 30) return true;
-      lejos++;
-      return false;
-    });
-    tenue('viene-cuerpo', !conectado && !tareas.length);
-    if (!conectado && !tareas.length) {
-      poner('viene-nota');
-      poner('viene-cuerpo', sinConectar(v.motivo, v.error));
-      return;
-    }
+  /* Todo lo que tiene fecha y aún no ha llegado, por orden: lo que traen los motores y lo de AppListas. */
+  function loQueViene(d, hoy) {
+    var v = obj(d.loQueViene), conectado = v.conectado === true, deVerdad = hoyDeVerdad();
+    var tareas = (tareasVivas(d) || []).filter(function (t) { return !t.atrasada; });
     var items = (conectado ? lista(v.items) : []).filter(esObj).map(function (x) {
       var f = fecha(x.fecha), en = num(x.enDias);
       if (en === null && f && hoy) en = f.n - hoy.n;
@@ -717,23 +738,29 @@
       return { f: t.dia, en: t.dia.n - deVerdad.n, texto: textoTarea(t), frente: t.frente, cuando: t.cuando, tarea: t };
     }));
     items.sort(function (a, b) { return (a.f ? a.f.n : Infinity) - (b.f ? b.f.n : Infinity) || a.cuando - b.cuando; });
-    var hayCasillas = items.some(function (it) { return it.tarea && it.tarea.marcable; });
+    return { items: items, vacio: !conectado && !tareas.length, motivo: v.motivo, error: v.error };
+  }
 
+  /* El cuerpo de una tarjeta «Lo que viene». Con `tira`, la tira de 14 días delante; con `tope`,
+     solo las primeras filas y un enlace al calendario para las demás. */
+  function cuerpoViene(items, hoy, tira, tope) {
+    var filas = tope ? items.slice(0, tope) : items, resto = items.length - filas.length;
+    var hayCasillas = filas.some(function (it) { return it.tarea && it.tarea.marcable; });
     var piezas = [];
-    if (hoy) {
-      // Tira de 14 días con un punto en los que tienen algo.
-      var tira = [];
+    if (hoy && tira) {
+      // Tira de 14 días con un punto en los que tienen algo (se enseñe o no su fila aquí).
+      var dias = [];
       for (var k = 0; k < 14; k++) {
         var f = deDias(hoy.n + k);
         var toca = items.filter(function (it) { return it.f && it.f.n === f.n && !(it.tarea && it.tarea.hecha); })[0];
-        tira.push(h('li', { class: (k === 0 ? 'es-hoy' : '') + (f.dds >= 5 ? ' finde' : '') },
+        dias.push(h('li', { class: (k === 0 ? 'es-hoy' : '') + (f.dds >= 5 ? ' finde' : '') },
           h('span', { class: 'tira-letra' }, LETRAS[f.dds]),
           h('span', { class: 'tira-num' }, String(f.d)),
           h('span', { class: 'tira-punto' + (toca ? ' hay' : ''), 'data-frente': toca ? toca.frente : null })));
       }
-      piezas.push(h('ul', { class: 'tira', 'aria-hidden': 'true' }, tira));
+      piezas.push(h('ul', { class: 'tira', 'aria-hidden': 'true' }, dias));
     }
-    piezas.push(h('ul', { class: 'viene-lista' }, items.length ? items.map(function (it) {
+    piezas.push(h('ul', { class: 'viene-lista' }, filas.length ? filas.map(function (it) {
       var t = it.tarea;
       return h('li', { 'data-frente': it.frente, class: t && t.hecha ? 'hecha' : null },
         // Dentro de las dos semanas de la tira, «vie 15»; más allá, «15 feb».
@@ -746,9 +773,32 @@
         // Con casillas en la lista, las filas sin ella guardan su sitio: así todo queda alineado.
         hayCasillas ? (t && casillaTarea(t)) || h('span', { class: 'tarea-sitio' }) : null);
     }) : h('li', { class: 'vacio' }, 'Nada a la vista')));
-    if (lejos) piezas.push(h('p', { class: 'viene-mas' }, 'Y ' + lejos + ' más en tus listas, a más de un mes.'));
-    poner('viene-nota', hoy ? '14 días' : '');
-    poner('viene-cuerpo', piezas);
+    if (resto) piezas.push(h('p', { class: 'viene-mas' }, h('a', { href: '#calendario' }, 'Y ' + resto + ' más en el calendario')));
+    return piezas;
+  }
+
+  /* En el resumen, lo más cercano. En el calendario, todo. En la pantalla de cada frente, lo suyo. */
+  function pintarLoQueViene(d, hoy) {
+    var q = loQueViene(d, hoy);
+    [['viene', VIENE_RESUMEN], ['cal-viene', 0]].forEach(function (par) {
+      var id = par[0];
+      tenue(id + '-cuerpo', q.vacio);
+      if (q.vacio) {
+        poner(id + '-nota');
+        poner(id + '-cuerpo', sinConectar(q.motivo, q.error));
+        return;
+      }
+      poner(id + '-nota', par[1] ? (hoy ? '14 días' : '') : q.items.length + plural(q.items.length, ' fecha', ' fechas'));
+      poner(id + '-cuerpo', cuerpoViene(q.items, hoy, true, par[1]));
+    });
+    DE_FRENTE.forEach(function (p) {
+      var suyos = q.items.filter(function (it) { return it.frente === p.frente; });
+      var tarjeta = porId('viene-' + p.id);
+      if (tarjeta) tarjeta.hidden = !suyos.length;
+      poner('viene-' + p.id + '-nota', suyos.length ? suyos.length + plural(suyos.length, ' fecha', ' fechas') : '');
+      poner('viene-' + p.id + '-cuerpo', cuerpoViene(suyos, hoy, false, 0));
+    });
+    ajustarFrentes();
   }
 
   /* ───────── Frente: Universidad ───────── */
@@ -1020,6 +1070,57 @@
     }));
   }
 
+  /* ───────── Pantallas y menú ─────────
+   *
+   * Cada pantalla es una caja de la página; solo se ve una. Cuál, lo dice la dirección
+   * (#deporte…): así el menú son enlaces normales, «atrás» vuelve a la pantalla anterior y
+   * una recarga se queda donde estaba. Todas se pintan siempre, se vean o no.
+   */
+
+  var pantalla = 'resumen', fechaLarga = '';
+
+  function pantallaDe(hash) {
+    var id = String(hash || '').replace(/^#/, '');
+    return PANTALLAS.some(function (p) { return p.id === id; }) ? id : 'resumen';
+  }
+
+  /* En el resumen manda la fecha; en las demás, el nombre de la pantalla, con la fecha encima. */
+  function tituloPantalla() {
+    if (!fechaLarga) return;   // sin panel pintado (cargando, fallo) se queda el «Mi panel» de la página
+    var ante = porId('antetitulo'), titulo = porId('titulo-fecha'), enResumen = pantalla === 'resumen';
+    var nombre = PANTALLAS.filter(function (p) { return p.id === pantalla; })[0].nombre;
+    if (ante) ante.textContent = enResumen ? 'Mi panel' : fechaLarga;
+    if (titulo) titulo.textContent = enResumen ? fechaLarga : nombre;
+  }
+
+  function mostrarPantalla(id, arriba) {
+    pantalla = id;
+    var i, cajas = document.querySelectorAll('.pantalla'), enlaces = document.querySelectorAll('.menu a');
+    for (i = 0; i < cajas.length; i++) cajas[i].hidden = cajas[i].getAttribute('data-pantalla') !== id;
+    for (i = 0; i < enlaces.length; i++) {
+      if (enlaces[i].getAttribute('data-pantalla') === id) enlaces[i].setAttribute('aria-current', 'page');
+      else enlaces[i].removeAttribute('aria-current');
+    }
+    tituloPantalla();
+    if (arriba) window.scrollTo(0, 0);
+  }
+
+  function iniciarMenu() {
+    mostrarPantalla(pantallaDe(window.location.hash), false);
+    window.addEventListener('hashchange', function () {
+      // Un diálogo abierto (el selector de un hueco) no se queda encima de otra pantalla.
+      var abiertos = document.querySelectorAll('dialog[open]');
+      for (var i = 0; i < abiertos.length; i++) abiertos[i].close();
+      mostrarPantalla(pantallaDe(window.location.hash), true);
+    });
+    // Tocar la pantalla en la que ya se está la sube arriba del todo.
+    var menu = porId('menu');
+    if (menu) menu.addEventListener('click', function (ev) {
+      var a = ev.target.closest ? ev.target.closest('a') : null;
+      if (a && a.getAttribute('data-pantalla') === pantalla) window.scrollTo(0, 0);
+    });
+  }
+
   /* ───────── Carga y arranque ───────── */
 
   var BLOQUES = [
@@ -1043,6 +1144,8 @@
     panel.classList.remove('cargando', 'fallo', 'conexion');
     if (nombre) panel.classList.add(nombre);
     panel.removeAttribute('aria-busy');
+    var menu = porId('menu');
+    if (menu) menu.hidden = !!nombre;
   }
   function mostrar(d) {
     pintar(d);
@@ -1875,7 +1978,8 @@
     pintarDiaADia(pintado);
     pintarPie(pintado);
     if (foco) {
-      var casillas = document.querySelectorAll('.tarea-marca');
+      // La misma tarea sale en varias pantallas: el foco vuelve a la casilla de la que se está viendo.
+      var casillas = document.querySelectorAll('#p-' + pantalla + ' .tarea-marca');
       for (var i = 0; i < casillas.length; i++) if (casillas[i].getAttribute('data-tarea') === foco) { casillas[i].focus(); break; }
     }
   }
@@ -2476,6 +2580,7 @@
 
   function iniciar() {
     avisarDePruebas();
+    iniciarMenu();
     var m = modo();
     if (m === 'incrustado') mostrar(window.PANEL_DATOS);
     else if (m === 'github') iniciarGitHub();

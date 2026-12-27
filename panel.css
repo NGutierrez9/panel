@@ -3,7 +3,9 @@
 
 /*
  * Panel personal.
- * Móvil primero (una columna); a partir de 760 px, dos columnas; a partir de 1100 px, tablero de PC.
+ * Varias pantallas (resumen, calendario y una por frente); el menú elige cuál se ve.
+ * Móvil primero (una columna y el menú abajo); a partir de 760 px, columnas y el menú arriba;
+ * a partir de 1100 px, la composición de PC.
  * Cada frente tiene su color: Universidad índigo, Deporte teja, Proyectos verde azulado,
  * Día a día mostaza, Trabajo gris; el hueco libre lleva borde discontinuo.
  */
@@ -77,7 +79,7 @@ a:focus-visible { outline: 3px solid var(--uni); outline-offset: 2px; }
   padding:
     calc(env(safe-area-inset-top, 0px) + 16px)
     max(16px, env(safe-area-inset-right, 0px))
-    calc(env(safe-area-inset-bottom, 0px) + 24px)
+    calc(env(safe-area-inset-bottom, 0px) + 86px)   /* 62 del menú fijo + 24 */
     max(16px, env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
@@ -155,6 +157,43 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
   background: var(--dia-suave); color: var(--dia-oscuro); font-size: 13px; line-height: 17px;
 }
 .aviso .ico { color: var(--dia-tinta); }
+
+/* ───────── Pantallas y menú ───────── */
+
+.pantalla { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; }
+
+/* En el móvil, una barra fija abajo, al alcance del pulgar */
+.menu {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  display: flex; gap: 2px;
+  padding:
+    6px max(6px, env(safe-area-inset-right, 0px))
+    calc(env(safe-area-inset-bottom, 0px) + 6px) max(6px, env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--arena);
+  background: rgba(255, 251, 243, .94);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.menu a {
+  flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 50px; padding: 5px 1px; border-radius: 14px;
+  color: var(--tinta-3); text-decoration: none;
+  font-size: 10.5px; line-height: 13px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+.menu a > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.menu svg { flex: none; stroke: currentColor; }
+/* La pantalla en la que se está: con el color de su frente; las generales, en tinta */
+.menu a[aria-current="page"] { background: var(--f-suave); color: var(--f-tinta); }
+.menu a[aria-current="page"]:not([data-frente]) { background: var(--tinta); color: var(--tarjeta); }
+.menu a:focus-visible { outline-offset: -3px; }
+@media (hover: hover) {
+  .menu a:not([aria-current]):hover { background: var(--linea); color: var(--tinta); }
+}
+
+@media (max-width: 359px) {
+  .menu a { font-size: 9.5px; }
+}
 
 /* ───────── Hoy (tarjeta oscura) ───────── */
 
@@ -256,12 +295,12 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
   background: var(--tinta); color: var(--tarjeta); font: 700 13px/1 var(--f-titulos);
 }
 .pend-lista > li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; border-top: 1px solid var(--linea); }
-.pend-lista .etq { width: 74px; padding: 0 6px; }
+.pend-lista .etq { width: 88px; padding: 0 6px; }   /* «Universidad» entera */
 .pend-lista .etq > span { overflow: hidden; text-overflow: ellipsis; }
 .pend-texto { font-size: 14px; line-height: 18px; }
 .pend-lista > .vacio { border-top: 1px solid var(--linea); }
 
-/* ───────── Mini-fichas (solo móvil) ───────── */
+/* ───────── Fichas del resumen: un número por frente ───────── */
 
 .fichas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .ficha {
@@ -269,7 +308,16 @@ h1 { font-size: clamp(24px, 7.6vw, 30px); line-height: 1.07; letter-spacing: -.0
   padding: 8px 5px 9px 8px; border-radius: 16px;
   background: var(--f-suave); color: var(--tinta); text-decoration: none;
 }
-.ficha svg { stroke: var(--f-tinta); }
+.ficha svg { flex: none; stroke: var(--f-tinta); }
+.ficha-cab { display: flex; align-items: center; gap: 7px; min-width: 0; }
+/* El nombre del frente: en el móvil no cabe (lo dice el icono), pero se lee en voz alta */
+.ficha-nombre {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.ficha:focus-visible { outline-offset: 2px; }
+@media (hover: hover) {
+  .ficha:hover { box-shadow: inset 0 0 0 1.5px var(--f-tinta); }
+}
 .ficha-num { font: 700 22px/24px var(--f-titulos); white-space: nowrap; }
 .ficha-num small { font-size: 13px; font-weight: 600; }
 .ficha-rot { font-size: 12px; line-height: 15px; letter-spacing: -.01em; color: var(--tinta-2); }
@@ -447,15 +495,13 @@ button.celda:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2p
 .viene-texto { flex: 1; font-size: 14px; line-height: 18px; }
 .viene-en { flex: none; font-size: 12px; color: var(--tinta-3); }
 
-/* ───────── Frentes ───────── */
+/* ───────── La tarjeta de cada frente (cada una en su pantalla) ───────── */
 
-.frentes { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.frentes-tit { padding: 6px 4px 0; font-size: 20px; line-height: 24px; }
-.frente { padding: 16px; gap: 12px; scroll-margin-top: 12px; }
+.frente { padding: 16px; gap: 12px; }
 .frente-cab { display: flex; align-items: center; gap: 10px; min-height: 32px; }
 .frente-ico { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; background: var(--f); }
 .frente-ico svg { stroke: var(--f-sobre); }
-.frente-cab h3 { flex: 1; font-size: 18px; line-height: 22px; }
+.frente-cab h2 { flex: 1; font-size: 18px; line-height: 22px; }
 .frente-nota { font-size: 12px; color: var(--tinta-3); text-align: right; }
 .sep { padding-top: 12px; border-top: 1px solid var(--linea); }
 
@@ -574,19 +620,47 @@ button.celda:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2p
   }
   h1 { font-size: 32px; line-height: 34px; }
 
-  .panel {
-    display: grid; gap: 16px;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto auto;
-    grid-template-areas: "hoy pend" "hoy viene" "semana semana" "frentes frentes";
+  /* El menú, bajo la cabecera, como una fila de pastillas */
+  .menu {
+    position: static; z-index: auto; align-self: flex-start;
+    gap: 4px; padding: 4px; border: 0; border-radius: 18px;
+    background: var(--tarjeta); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
-  .panel.cargando, .panel.fallo { display: block; }
-  .hoy { grid-area: hoy; }
-  .pendientes { grid-area: pend; }
-  .viene { grid-area: viene; }
-  .semana { grid-area: semana; }
-  .frentes { grid-area: frentes; }
-  .fichas-nav { display: none; }
+  .menu a {
+    flex: none; flex-direction: row; gap: 8px; min-height: 40px; padding: 0 14px;
+    font-size: 14px; line-height: 18px; letter-spacing: 0;
+  }
+  .menu a[aria-current="page"] { font-weight: 700; }
+
+  .panel { gap: 16px; }
+  .pantalla { display: grid; gap: 16px; align-content: start; }
+
+  /* Resumen: Hoy a la izquierda; a la derecha lo pendiente y lo que viene; debajo, las fichas */
+  .p-resumen {
+    align-content: stretch;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: "hoy pend" "hoy viene" "fichas fichas";
+  }
+  .p-resumen > .hoy { grid-area: hoy; }
+  .p-resumen > .pendientes { grid-area: pend; }
+  .p-resumen > .viene { grid-area: viene; }
+  .p-resumen > .fichas-nav { grid-area: fichas; }
+
+  /* Un frente: su tarjeta a la izquierda; a la derecha, lo pendiente y lo que viene de ese frente */
+  .p-frente { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+  .p-frente > .frente { grid-row: 1 / span 2; }
+  .p-frente.sola { grid-template-columns: minmax(0, 700px); }
+
+  .fichas { gap: 16px; }
+  .ficha { gap: 3px; padding: 14px 16px 16px; border-radius: 22px; }
+  .ficha-nombre {
+    position: static; width: auto; height: auto; margin: 0; overflow: hidden; clip-path: none; text-overflow: ellipsis;
+    font: 700 15px/20px var(--f-titulos); color: var(--f-tinta);
+  }
+  .ficha-num { margin-top: 6px; font-size: 32px; line-height: 34px; }
+  .ficha-num small { font-size: 15px; }
+  .ficha-rot { font-size: 13px; line-height: 17px; }
 
   .tarjeta { padding: 16px; border-radius: 22px; }
   .hoy { padding: 18px; gap: 12px; }
@@ -598,25 +672,31 @@ button.celda:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2p
 
   .pendientes { padding-bottom: 6px; }
   .pendientes .cab h2, .viene .cab h2 { font-size: 18px; line-height: 22px; }
+  .pend-lista .etq { width: 92px; }
 
   .semana { padding: 18px; gap: 12px; }
   .semana .cab h2 { font-size: 22px; line-height: 26px; }
   .sem-rejilla { display: grid; }
+  .semana > .sem-rejilla { min-height: 460px; }   /* con sitio para que las filas respiren */
   .sem-lista:not(.siempre), .sem-trabajo { display: none; }
   .leyenda .ley-tipo { display: flex; }
 
-  .frentes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-  .frentes-tit { grid-column: 1 / -1; padding-top: 0; }
+  .frente { padding: 18px; gap: 14px; }
+  .frente-cab h2 { font-size: 20px; line-height: 24px; }
+  /* Universidad: la cifra y los pasos, lado a lado */
+  .uni-principal { flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 12px 16px; }
+  .cifra { flex: 1 1 140px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
+  .pasos { flex: 2 1 240px; justify-content: center; }
 }
 
-/* ───────── PC (≥ 1100 px): tablero ───────── */
+/* ───────── PC (≥ 1100 px) ───────── */
 
 @media (min-width: 1100px) {
   .pagina {
     display: grid; gap: 12px 24px;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto 1fr;
-    grid-template-areas: "cab pie" "panel panel";
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "cab pie" "menu menu" "panel panel";
     padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
   }
@@ -624,92 +704,28 @@ button.celda:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2p
   .cab-fecha { gap: 2px; }
   /* El pie sube a la derecha de la cabecera */
   .pie { grid-area: pie; align-self: center; flex-direction: column; align-items: flex-end; gap: 3px; padding: 0; }
+  .menu { grid-area: menu; justify-self: start; }
+  .panel { grid-area: panel; }
 
-  .panel {
-    grid-area: panel; gap: 12px;
-    grid-template-columns: minmax(0, 27fr) minmax(0, 49fr) minmax(0, 24fr);
-    grid-template-rows: auto 1fr auto;
-    grid-template-areas: "hoy semana pend" "hoy semana viene" "frentes frentes frentes";
+  /* Resumen: tres columnas y, debajo, las fichas */
+  .p-resumen {
+    grid-template-columns: minmax(0, 30fr) minmax(0, 36fr) minmax(0, 34fr);
+    grid-template-rows: 1fr auto;
+    grid-template-areas: "hoy pend viene" "fichas fichas fichas";
   }
+  /* Las fichas, en una línea cada una: el frente a la izquierda y su número a la derecha */
+  .ficha { flex-direction: row; align-items: baseline; gap: 4px 8px; padding: 14px 18px; }
+  .ficha-cab { flex: 1; align-self: center; }
+  .ficha-nombre { font-size: 16px; }
+  .ficha-num { margin-top: 0; font-size: 26px; line-height: 28px; }
+  .ficha-num small { font-size: 14px; }
+  .ficha-rot { white-space: nowrap; }
 
-  .hoy { gap: 10px; }
-  .bloque { min-height: 30px; padding: 2px 6px; }
+  /* Calendario: la semana y, al lado, todo lo que tiene fecha */
+  .p-calendario { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); align-items: start; }
+
   /* Con pantalla alta, el titular de «Esta noche» crece (30 px a 900 de alto, hasta 44 px) */
   .noche-titulo { font-size: clamp(30px, calc(30px + (100vh - 900px) * .08), 44px); line-height: 1.1; }
-  .pend-texto { font-size: 13.5px; line-height: 17px; }
-  .viene-lista > li { min-height: 27px; padding: 3px 0; gap: 8px; }
-  .viene-fecha { width: 54px; font-size: 14px; }
-  .viene-texto { font-size: 13px; line-height: 16px; }
-  .tira li { padding: 3px 0 4px; gap: 1px; }
-
-  /* Fila inferior: los cuatro frentes, Universidad la más ancha */
-  .frentes { gap: 12px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .85fr); }
-  .frentes-tit { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .frente { padding: 12px 16px 10px; gap: 7px; }
-  .frente-cab { min-height: 30px; }
-  .frente-ico { width: 30px; height: 30px; }
-  .cuerpo { gap: 6px; }
-  .sep { padding-top: 6px; }
-
-  .uni-principal { flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 10px 14px; }
-  .cifra { flex: 1 1 120px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 10px 12px; }
-  .cifra-num { font-size: 46px; }
-  .cifra strong { font-size: 13px; line-height: 16px; }
-  .pasos { flex: 1.9 1 200px; justify-content: center; gap: 7px; padding: 4px 0; font-size: 13.5px; line-height: 17px; }
-  .paso { gap: 8px; }
-  .fila-tenue { padding-top: 8px; font-size: 12.5px; line-height: 16px; }
-  .uni-principal + * { margin-top: auto; }
-  .filas > li { min-height: 30px; font-size: 13.5px; }
-  /* En pantalla grande todo cabe de un vistazo: el estado, en una línea (entero al pasar el ratón). */
-  .fila-texto { padding: 5px 0; }
-  .fila-estado { -webkit-line-clamp: 1; }
-
-  .aviso { padding: 5px 9px; font-size: 12.5px; line-height: 16px; }
-  .carrera { padding: 4px 12px; border-radius: 14px; }
-  .carrera-num { font-size: 32px; line-height: 34px; }
-  .carrera-num small { font-size: 14px; }
-  .carrera-txt { font-size: 12px; line-height: 15px; }
-  .carrera-txt strong { font-size: 13px; line-height: 16px; }
-  .carrera.vacia { padding: 3px 10px; border-radius: 10px; font-size: 12px; line-height: 16px; }
-  .dep-bloque { gap: 4px; }
-  .dep-rot { min-height: 16px; gap: 6px; font-size: 12px; line-height: 15px; }
-  .dep-rot-nota { font-size: 11px; }
-  .pastilla { height: 16px; padding: 0 6px; border-radius: 8px; }
-  .anillos { gap: 6px 10px; }
-  .anillo { gap: 8px; }
-  .anillo-svg { width: 44px; height: 44px; }
-  .anillo-num { font-size: 22px; line-height: 24px; }
-  .anillo-num small { font-size: 13px; }
-  .anillo-rot { font-size: 12px; line-height: 15px; }
-  .estoy-lista { gap: 6px 4px; }
-  .estoy-num { font-size: 18px; line-height: 20px; }
-  .estoy-num small { font-size: 12px; }
-  .estoy-nom { margin-top: 2px; font-size: 11px; line-height: 13px; }
-  .estoy-pie { font-size: 11px; line-height: 12px; }
-  .semanas { gap: 2px 5px; }
-  .sw-col { height: 24px; }
-  .sw-fz { font-size: 11px; line-height: 13px; }
-  .hito { font-size: 12px; line-height: 15px; }
-
-  .proyectos { flex: 1; display: flex; flex-direction: column; }
-  .proyectos > li { flex: 1; justify-content: center; gap: 2px; padding: 7px 0; }
-  .proyectos > li:last-child { padding-bottom: 7px; }
-  .proy-cab strong { font-size: 14px; line-height: 18px; }
-  .proy-estado, .proy-sig { font-size: 12.5px; line-height: 16px; }
-  .dia-lista > li { padding: 7px 0; }
-  .dia-texto { font-size: 13.5px; line-height: 17px; }
-}
-
-/* PC estrecho (1100–1199 px): los frentes pasan a 2 × 2 para no apretarse */
-@media (min-width: 1100px) and (max-width: 1199px) {
-  .panel { grid-template-columns: minmax(0, 26fr) minmax(0, 48fr) minmax(0, 26fr); }
-  .frentes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .pend-lista .etq { width: 64px; padding: 0 4px; font-size: 11px; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* Único movimiento de la página: el salto de las mini-fichas a su tarjeta */
-  html { scroll-behavior: smooth; }
 }
 
 /* ───────── Página alojada: conexión, aviso «Sin conexión» y acciones del pie ───────── */
@@ -813,7 +829,8 @@ button.celda:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2p
 .hecha > .viene-fecha { color: var(--tinta-3); }
 .pend-tarea { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pend-cuando { font-size: 12px; line-height: 15px; color: var(--tinta-3); }
-.viene-mas { margin: 0; padding-top: 8px; border-top: 1px solid var(--linea); font-size: 12px; color: var(--tinta-3); }
+.viene-mas { margin: 0; border-top: 1px solid var(--linea); font-size: 13px; color: var(--tinta-2); }
+.viene-mas a { display: flex; align-items: center; min-height: 40px; color: inherit; font-weight: 600; text-underline-offset: 2px; }
 
 .compra-hechos summary {
   display: flex; align-items: center; min-height: 40px; border-top: 1px solid var(--linea);

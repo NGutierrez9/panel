@@ -830,7 +830,8 @@ button.celda:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2p
 .pend-tarea { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pend-cuando { font-size: 12px; line-height: 15px; color: var(--tinta-3); }
 .viene-mas { margin: 0; border-top: 1px solid var(--linea); font-size: 13px; color: var(--tinta-2); }
-.viene-mas a { display: flex; align-items: center; min-height: 40px; color: inherit; font-weight: 600; text-underline-offset: 2px; }
+.viene-mas a, .viene-mas .enlace { display: flex; align-items: center; min-height: 40px; color: inherit; font-weight: 600; text-underline-offset: 2px; }
+.viene-mas .enlace { width: 100%; font-size: inherit; text-align: left; }
 
 .compra-hechos summary {
   display: flex; align-items: center; min-height: 40px; border-top: 1px solid var(--linea);

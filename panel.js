@@ -46,7 +46,8 @@
     { id: 'proyectos', nombre: 'Proyectos', frente: 'proyectos' }, { id: 'diaadia', nombre: 'Día a día', frente: 'diaADia' }
   ];
   var DE_FRENTE = PANTALLAS.filter(function (p) { return !!p.frente; });
-  var VIENE_RESUMEN = 5;   // filas de «Lo que viene» en el resumen; el resto, en el calendario
+  var VIENE_RESUMEN = 3;   // filas de «Lo que viene» en el resumen; el resto, en el calendario
+  var PEND_RESUMEN = 3;    // líneas de «Pendiente de ti» en el resumen; el resto, tras un botón
   // Tipos de franja de la semana, en el orden de la leyenda.
   var TIPOS = { universidad: 'Universidad', deporte: 'Deporte', proyectos: 'Proyectos', diaADia: 'Día a día', trabajo: 'Trabajo', libre: 'Hueco libre' };
   var FRANJAS = [['manana', 'Mañana'], ['jornada', 'Jornada'], ['tarde', 'Tarde'], ['noche', 'Noche']];
@@ -379,12 +380,29 @@
     return items.slice(0, corte).concat(atrasadas, ir, items.slice(corte));
   }
 
-  /* Pinta unos pendientes en la tarjeta `prefijo`: su contador es «prefijo-n» y su lista «prefijo-lista». */
-  function ponerPendientes(prefijo, items) {
+  var pendTodo = false;   // en el resumen, ¿se han pedido ver todos los pendientes?
+
+  /* Pinta unos pendientes en la tarjeta `prefijo`: su contador es «prefijo-n» y su lista «prefijo-lista».
+     Con `tope`, solo los primeros (van por orden de urgencia) y un botón «prefijo-mas» para ver todos. */
+  function ponerPendientes(prefijo, items, tope) {
     var cuenta = items.filter(function (p) { return !(p.tarea && p.tarea.hecha); }).length;
     var n = poner(prefijo + '-n', String(cuenta), oculto(plural(cuenta, ' pendiente', ' pendientes')));
     if (n) n.hidden = !cuenta;
-    poner(prefijo + '-lista', items.length ? items.map(function (p) {
+    var sobran = !!tope && items.length > tope, mas = porId(prefijo + '-mas');
+    if (mas) {
+      // El botón se vuelve a crear: si tenía el foco, lo recupera.
+      var conFoco = mas.contains(document.activeElement);
+      var b = sobran ? boton(pendTodo ? 'Ver menos' : 'Ver ' + (items.length - tope) + ' más', 'enlace', function () {
+        pendTodo = !pendTodo;
+        if (pintado) pintarPendientes(pintado);
+      }) : null;
+      if (b) b.setAttribute('aria-expanded', pendTodo ? 'true' : 'false');
+      poner(prefijo + '-mas', b);
+      mas.hidden = !sobran;
+      if (b && conFoco) b.focus();
+    }
+    var vistos = sobran && !pendTodo ? items.slice(0, tope) : items;
+    poner(prefijo + '-lista', vistos.length ? vistos.map(function (p) {
       var etq = txt(p.etiqueta) || (tiene(FRENTES, p.frente) ? FRENTES[p.frente] : '');
       var texto = recorte(txt(p.texto) || '—', 'pend-texto'), t = p.tarea;
       return h('li', { 'data-frente': frente(p.frente), class: t && t.hecha ? 'hecha' : null },
@@ -397,10 +415,11 @@
     }) : h('li', { class: 'vacio' }, 'Nada pendiente'));
   }
 
-  /* En el resumen, todo. En la pantalla de cada frente, lo suyo; sin nada suyo, la tarjeta no sale. */
+  /* En el resumen, los más urgentes (y todos si se piden). En la pantalla de cada frente, lo suyo;
+     sin nada suyo, la tarjeta no sale. */
   function pintarPendientes(d) {
     var items = pendientesDe(d);
-    ponerPendientes('pend', items);
+    ponerPendientes('pend', items, PEND_RESUMEN);
     DE_FRENTE.forEach(function (p) {
       // La compra no se repite en su propia pantalla: allí está la lista entera.
       var suyos = items.filter(function (x) { return x.frente === p.frente && !x.compra; });
